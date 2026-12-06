@@ -167,7 +167,7 @@
     var pills = document.querySelectorAll(".pill.ai, .pill.nokey");
     for (var i = 0; i < pills.length; i++) {
       pills[i].className = "pill " + (hasKey ? "ai" : "nokey");
-      pills[i].textContent = hasKey ? "AI" : "Cần API key";
+      pills[i].textContent = hasKey ? "AI" : "Cần key";
       pills[i].title = hasKey ? "Dùng AI (tốn một ít phí API)" : "Vào ⚙️ Cài đặt để nhập API key";
     }
   }
@@ -1645,7 +1645,7 @@
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.1.0", VERSION_DATE = "06/12/2026";
+  var VERSION_NO = "1.1.1", VERSION_DATE = "06/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");

@@ -167,6 +167,27 @@
     .credit-head button { font-size: 12px; padding: 3px 9px; margin-left: 4px; border-radius: 12px; }
     .foot { display: flex; align-items: center; justify-content: space-between; }
     @media (max-width: 280px) { .scope { display: none; } }
+    /* ===== 1.1.1: nút gọn, một dòng ===== */
+    .group { padding: 8px 9px; margin-bottom: 8px; }
+    .g-title { margin-bottom: 6px; }
+    .grid > .tile { flex: 1 1 120px; margin: 0 3px 6px; flex-direction: row; align-items: center; padding: 6px 8px; }
+    .grid { margin: 0 -3px; }
+    .grid > .tile .ic, .tile .ic { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 7px; font-size: 14px; margin: 0 7px 0 0; }
+    .tile { padding: 6px 8px; border-radius: 8px; }
+    .tile b { font-size: 12.5px; line-height: 1.2; }
+    .tile.hero { padding: 8px 10px; margin-bottom: 6px; }
+    .tile.hero .ic { flex-basis: 28px; width: 28px; height: 28px; font-size: 15px; }
+    .tile.hero b { font-size: 13.5px; }
+    .tile.wide { margin-bottom: 0; }
+    .pill { font-size: 9px; padding: 0 5px; margin-left: 3px; vertical-align: 1px; font-weight: 700; }
+    .ask { margin-top: 6px; }
+    .ask button { width: 28px; height: 28px; }
+    .quick { margin-top: 2px; }
+    .quick button { font-size: 11px; padding: 2px 8px; margin: 4px 3px 0 0; }
+    .grid > .tile b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .grid > .tile .pill { position: absolute; top: -6px; right: 6px; margin: 0; box-shadow: 0 0 0 2px #fff; }
+    .tile.running .ic { font-size: 0 !important; }
+    .tile.running .ic::after { width: 12px; height: 12px; border-width: 2px; }
   </style>
 </head>
 <body>
@@ -214,14 +235,14 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
     <div class="group">
       <div class="g-title">Soát lỗi</div>
       <button id="btnAI" class="tile hero" data-ai="1" title="AI đọc cả văn bản: lỗi chính tả, dùng từ, ngữ pháp, dấu câu và lỗi tổng thể (không thống nhất, số liệu, đánh số, dẫn chiếu, mâu thuẫn)">
-        <span class="ic">🤖</span><span class="tx"><b>AI rà soát toàn diện</b><small>Chính tả, câu chữ, số liệu, mâu thuẫn giữa các phần <span class="pill ai">AI</span></small></span>
+        <span class="ic">🤖</span><span class="tx"><b>AI rà soát toàn diện <span class="pill ai">AI</span></b></span>
       </button>
       <div class="grid">
         <button id="btnQuick" class="tile c-blue" title="Dùng luật chính tả tiếng Việt, miễn phí, không cần mạng">
-          <span class="ic">⚡</span><span class="tx"><b>Kiểm tra nhanh</b><small>Chính tả, vài giây <span class="pill free">Miễn phí</span></small></span>
+          <span class="ic">⚡</span><span class="tx"><b>Kiểm tra nhanh</b></span>
         </button>
         <button id="btnLegal" class="tile c-purple" data-ai="1" title="Kiểm tra số hiệu, hiệu lực và nội dung các điều luật được viện dẫn">
-          <span class="ic">⚖️</span><span class="tx"><b>Căn cứ pháp lý</b><small>Số hiệu, hiệu lực điều luật <span class="pill ai">AI</span></small></span>
+          <span class="ic">⚖️</span><span class="tx"><b>Căn cứ pháp lý <span class="pill ai">AI</span></b></span>
         </button>
       </div>
     </div>
@@ -230,21 +251,21 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
       <div class="g-title">Nghiệp vụ &amp; thể thức</div>
       <div class="grid">
         <button id="btnDeadline" class="tile c-orange" title="Tính thời hạn tạm giữ, tạm giam, điều tra trong văn bản (01 tháng = 30 ngày), so mức tối đa, báo sắp hết hạn. Không dùng AI.">
-          <span class="ic">⏱️</span><span class="tx"><b>Thời hạn tố tụng</b><small>Tạm giữ, tạm giam, điều tra <span class="pill free">Miễn phí</span></small></span>
+          <span class="ic">⏱️</span><span class="tx"><b>Tính thời hạn</b></span>
         </button>
         <button id="btnFmtCheck" class="tile c-brown" title="Kiểm tra Quốc hiệu, số ký hiệu, ngày tháng, căn cứ, nơi nhận, phông chữ, lề trang">
-          <span class="ic">📄</span><span class="tx"><b>Kiểm tra thể thức</b><small>Theo Nghị định 30 <span class="pill free">Miễn phí</span></small></span>
+          <span class="ic">📄</span><span class="tx"><b>Soát thể thức</b></span>
+        </button>
+        <button id="btnFmtApply" class="tile c-brown" title="Tự áp phông, cỡ chữ, đậm/nghiêng, căn lề, thụt dòng, giãn dòng, lề trang">
+          <span class="ic">✨</span><span class="tx"><b>Tự chỉnh thể thức</b></span>
         </button>
       </div>
-      <button id="btnFmtApply" class="tile wide c-brown" title="Tự áp phông, cỡ chữ, đậm/nghiêng, căn lề, thụt dòng, giãn dòng, lề trang">
-        <span class="ic">✨</span><span class="tx"><b>Tự chỉnh thể thức</b><small>Phông, cỡ chữ, lề, giãn dòng — một lần bấm</small></span>
-      </button>
     </div>
 
     <div class="group">
       <div class="g-title">Hỏi AI về văn bản</div>
       <button id="btnSummary" class="tile wide c-indigo" data-ai="1" title="AI tóm tắt văn bản, lập bảng nhiệm vụ và các mốc thời gian">
-        <span class="ic">📝</span><span class="tx"><b>Tóm tắt văn bản</b><small>Nội dung chính, bảng nhiệm vụ, mốc thời gian <span class="pill ai">AI</span></small></span>
+        <span class="ic">📝</span><span class="tx"><b>Tóm tắt văn bản <span class="pill ai">AI</span></b></span>
       </button>
       <div class="ask">
         <textarea id="qaInput" rows="1" placeholder="Hỏi bất cứ điều gì về văn bản…"></textarea>
