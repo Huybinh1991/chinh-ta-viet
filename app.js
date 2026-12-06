@@ -1578,8 +1578,8 @@
     render();
   }
 
-  // Số phiên bản dễ nhớ: tăng 1 mỗi lần cập nhật (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = 1, VERSION_DATE = "06/12/2026";
+  // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
+  var VERSION_NO = "1.0.0", VERSION_DATE = "06/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
