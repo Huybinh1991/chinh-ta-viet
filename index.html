@@ -100,12 +100,82 @@
     .cite { font-weight: 600; margin: 4px 0 3px; }
     .sources { font-size: 12px; color: #5b6573; margin: 2px 0 4px; word-break: break-all; }
     .sources a { color: #1e5bb8; }
+    /* ===== Giao diện 1.1: nhóm chức năng dạng thẻ ===== */
+    header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: linear-gradient(135deg, #1e5bb8, #2f80ed); }
+    .brand { display: flex; align-items: center; }
+    .logo { width: 30px; height: 30px; border-radius: 9px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; margin-right: 9px; }
+    header h1 { font-size: 15px; }
+    header p { margin: 1px 0 0; font-size: 11.5px; }
+    .scope { font-size: 11.5px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 12px; padding: 3px 9px; white-space: nowrap; transition: background .2s; }
+    .scope.sel { background: #fff; color: #1e5bb8; font-weight: 600; }
+    .group { background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+    .g-title { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #8792a2; margin: 0 0 8px 2px; }
+    .grid { display: flex; flex-wrap: wrap; margin: 0 -4px; }
+    .grid > .tile { flex: 1 1 130px; margin: 0 4px 8px; }
+    .grid > .tile { flex-direction: column; align-items: flex-start; padding: 10px; }
+    .grid > .tile .ic { flex: 0 0 auto; width: 32px; height: 32px; margin: 0 0 7px; }
+    .tile { position: relative; display: flex; align-items: center; width: 100%; text-align: left; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; padding: 9px 10px; color: #1f2933; transition: transform .12s, box-shadow .12s, border-color .12s; }
+    .tile:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(16,24,40,.10); border-color: var(--c, #1e5bb8); background: #fff; }
+    .tile:active:not(:disabled) { transform: translateY(0); }
+    .tile .ic { flex: 0 0 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 17px; margin-right: 9px; background: var(--bg, #eef3fb); }
+    .tile .tx { flex: 1; min-width: 0; }
+    .tile b { display: block; font-size: 13px; font-weight: 600; line-height: 1.25; }
+    .tile small { display: block; font-size: 11px; color: #6b7684; line-height: 1.3; margin-top: 2px; }
+    .tile.wide { margin-top: 0; }
+    .grid + .tile.wide { margin-top: 0; }
+    .pill { display: inline-block; vertical-align: 1px; font-size: 9.5px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-left: 2px; white-space: nowrap; }
+    .pill.free { background: #e3f4e8; color: #1d6b35; }
+    .pill.ai { background: #e6f6f7; color: #0f7c86; }
+    .pill.nokey { background: #fff1e0; color: #b54708; }
+    .c-blue { --c: #1e5bb8; --bg: #e8f0fc; }
+    .c-purple { --c: #6b3fa0; --bg: #f1eafa; }
+    .c-orange { --c: #b54708; --bg: #fdf0e4; }
+    .c-brown { --c: #8a5a00; --bg: #faf1df; }
+    .c-indigo { --c: #3949ab; --bg: #eceefa; }
+    .tile.hero { background: linear-gradient(135deg, #0f7c86, #13a0a8); border: none; color: #fff; padding: 12px; margin-bottom: 8px; --c: #0f7c86; }
+    .tile.hero:hover:not(:disabled) { background: linear-gradient(135deg, #0b6a73, #0f8f97); box-shadow: 0 4px 14px rgba(15,124,134,.35); }
+    .tile.hero .ic { background: rgba(255,255,255,.2); }
+    .tile.hero small { color: rgba(255,255,255,.85); }
+    .tile.hero .pill.ai { background: rgba(255,255,255,.25); color: #fff; }
+    .tile.hero b { font-size: 14px; }
+    .tile:disabled { opacity: .55; cursor: default; }
+    .tile.running { opacity: 1; border-color: var(--c, #1e5bb8); }
+    .tile.running .ic { font-size: 0; }
+    .tile.running .ic::after { content: ""; width: 16px; height: 16px; border: 2.5px solid var(--c, #1e5bb8); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+    .tile.hero.running .ic::after { border-color: #fff; border-right-color: transparent; }
+    .tile.running small { visibility: hidden; position: relative; }
+    .tile.running small::after { content: "Đang chạy…"; visibility: visible; position: absolute; left: 0; top: 0; font-weight: 600; color: var(--c, #1e5bb8); }
+    .tile.hero.running small::after { color: #fff; }
+    #btnAsk.running { font-size: 0; display: flex; align-items: center; justify-content: center; opacity: 1; }
+    #btnAsk.running::after { content: ""; width: 14px; height: 14px; border: 2.5px solid #fff; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ask { display: flex; align-items: flex-end; margin-top: 8px; border: 1px solid #c9cfe8; border-radius: 9px; padding: 4px 4px 4px 8px; background: #fbfbff; }
+    .ask:focus-within { border-color: #3949ab; box-shadow: 0 0 0 3px rgba(57,73,171,.12); }
+    .ask textarea { border: none; background: transparent; outline: none; padding: 5px 0; margin: 0 6px 0 0; resize: none; min-height: 22px; max-height: 120px; }
+    .ask button { width: 32px; height: 32px; padding: 0; border-radius: 8px; border: none; background: #3949ab; color: #fff; font-size: 14px; }
+    .ask button:hover { background: #2c3a8f; }
+    .quick { margin-top: 6px; }
+    .quick button { font-size: 11.5px; border-radius: 12px; padding: 3px 9px; margin: 4px 4px 0 0; color: #3949ab; border-color: #c9cfe8; background: #fff; }
+    .quick button:hover { background: #eceefa; }
+    #status { border-radius: 8px; border-left: 4px solid #2e90fa; }
+    #status.ok { border-left-color: #32a852; }
+    #status.err { border-left-color: #d92d20; }
+    .toolbar button { border-radius: 8px; }
+    .card { border-radius: 8px; }
+    .credit { background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
+    .credit-head { display: flex; align-items: center; justify-content: space-between; }
+    .credit-head button { font-size: 12px; padding: 3px 9px; margin-left: 4px; border-radius: 12px; }
+    .foot { display: flex; align-items: center; justify-content: space-between; }
+    @media (max-width: 280px) { .scope { display: none; } }
   </style>
 </head>
 <body>
   <header>
-    <h1>✓ Chính Tả Việt</h1>
-    <p>Kiểm tra và sửa lỗi chính tả tiếng Việt</p>
+    <div class="brand">
+      <div class="logo">✓</div>
+      <div><h1>Chính Tả Việt</h1><p>Trợ lý soát văn bản</p></div>
+    </div>
+    <div id="scope" class="scope" title="Bôi đen một đoạn để chỉ kiểm tra đoạn đó. Không bôi đen thì kiểm tra cả văn bản.">📄 Cả văn bản</div>
   </header>
 
   <main>
@@ -141,24 +211,51 @@ Căn cứ Bộ luật Lao động số 45/2019/QH13;
 Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuận không vượt quá 20%/năm.</textarea>
     </div>
 
-    <div class="row">
-      <button id="btnQuick" class="primary" title="Dùng luật chính tả tiếng Việt, miễn phí, không cần mạng">Kiểm tra nhanh</button>
-      <button id="btnAI" class="primary ai" title="AI đọc cả văn bản: lỗi chính tả, dùng từ, ngữ pháp, dấu câu và lỗi tổng thể (không thống nhất, số liệu, đánh số, dẫn chiếu, mâu thuẫn)">🤖 AI rà soát toàn diện</button>
+    <div class="group">
+      <div class="g-title">Soát lỗi</div>
+      <button id="btnAI" class="tile hero" data-ai="1" title="AI đọc cả văn bản: lỗi chính tả, dùng từ, ngữ pháp, dấu câu và lỗi tổng thể (không thống nhất, số liệu, đánh số, dẫn chiếu, mâu thuẫn)">
+        <span class="ic">🤖</span><span class="tx"><b>AI rà soát toàn diện</b><small>Chính tả, câu chữ, số liệu, mâu thuẫn giữa các phần <span class="pill ai">AI</span></small></span>
+      </button>
+      <div class="grid">
+        <button id="btnQuick" class="tile c-blue" title="Dùng luật chính tả tiếng Việt, miễn phí, không cần mạng">
+          <span class="ic">⚡</span><span class="tx"><b>Kiểm tra nhanh</b><small>Chính tả, vài giây <span class="pill free">Miễn phí</span></small></span>
+        </button>
+        <button id="btnLegal" class="tile c-purple" data-ai="1" title="Kiểm tra số hiệu, hiệu lực và nội dung các điều luật được viện dẫn">
+          <span class="ic">⚖️</span><span class="tx"><b>Căn cứ pháp lý</b><small>Số hiệu, hiệu lực điều luật <span class="pill ai">AI</span></small></span>
+        </button>
+      </div>
     </div>
-    <button id="btnLegal" class="primary legal-btn" title="Kiểm tra số hiệu, hiệu lực và nội dung các điều luật được viện dẫn">⚖ Rà soát căn cứ pháp lý</button>
-    <div class="row" style="margin-top:8px">
-      <button id="btnFmtCheck" class="primary fmt" title="Kiểm tra Quốc hiệu, số ký hiệu, ngày tháng, căn cứ, nơi nhận, phông chữ, lề trang">📄 Kiểm tra thể thức</button>
-      <button id="btnFmtApply" class="primary fmt" title="Tự áp phông, cỡ chữ, đậm/nghiêng, căn lề, thụt dòng, giãn dòng, lề trang">✨ Tự chỉnh thể thức</button>
+
+    <div class="group">
+      <div class="g-title">Nghiệp vụ &amp; thể thức</div>
+      <div class="grid">
+        <button id="btnDeadline" class="tile c-orange" title="Tính thời hạn tạm giữ, tạm giam, điều tra trong văn bản (01 tháng = 30 ngày), so mức tối đa, báo sắp hết hạn. Không dùng AI.">
+          <span class="ic">⏱️</span><span class="tx"><b>Thời hạn tố tụng</b><small>Tạm giữ, tạm giam, điều tra <span class="pill free">Miễn phí</span></small></span>
+        </button>
+        <button id="btnFmtCheck" class="tile c-brown" title="Kiểm tra Quốc hiệu, số ký hiệu, ngày tháng, căn cứ, nơi nhận, phông chữ, lề trang">
+          <span class="ic">📄</span><span class="tx"><b>Kiểm tra thể thức</b><small>Theo Nghị định 30 <span class="pill free">Miễn phí</span></small></span>
+        </button>
+      </div>
+      <button id="btnFmtApply" class="tile wide c-brown" title="Tự áp phông, cỡ chữ, đậm/nghiêng, căn lề, thụt dòng, giãn dòng, lề trang">
+        <span class="ic">✨</span><span class="tx"><b>Tự chỉnh thể thức</b><small>Phông, cỡ chữ, lề, giãn dòng — một lần bấm</small></span>
+      </button>
     </div>
-    <div class="row" style="margin-top:8px">
-      <button id="btnDeadline" class="primary dl" title="Tính thời hạn tạm giữ, tạm giam, điều tra trong văn bản (01 tháng = 30 ngày), so mức tối đa, báo sắp hết hạn. Không dùng AI.">⏱ Thời hạn tố tụng</button>
-      <button id="btnSummary" class="primary qa" title="AI tóm tắt văn bản, lập bảng nhiệm vụ và các mốc thời gian">📝 Tóm tắt văn bản</button>
+
+    <div class="group">
+      <div class="g-title">Hỏi AI về văn bản</div>
+      <button id="btnSummary" class="tile wide c-indigo" data-ai="1" title="AI tóm tắt văn bản, lập bảng nhiệm vụ và các mốc thời gian">
+        <span class="ic">📝</span><span class="tx"><b>Tóm tắt văn bản</b><small>Nội dung chính, bảng nhiệm vụ, mốc thời gian <span class="pill ai">AI</span></small></span>
+      </button>
+      <div class="ask">
+        <textarea id="qaInput" rows="1" placeholder="Hỏi bất cứ điều gì về văn bản…"></textarea>
+        <button id="btnAsk" title="Gửi câu hỏi (hoặc bấm Enter)">➤</button>
+      </div>
+      <div class="quick" id="quickAsk">
+        <button data-q="Văn bản giao những việc gì, cho ai, thời hạn khi nào?">Giao việc cho ai?</button>
+        <button data-q="Liệt kê các mốc thời gian, thời hạn trong văn bản.">Các mốc thời hạn?</button>
+        <button data-q="Văn bản do ai ký, ký ngày nào, gửi tới những nơi nào?">Ai ký, gửi đâu?</button>
+      </div>
     </div>
-    <div class="ask">
-      <textarea id="qaInput" rows="2" placeholder="Hỏi AI về văn bản đang mở, ví dụ: Văn bản giao PC02 những việc gì?"></textarea>
-      <button id="btnAsk" class="primary qa" title="Gửi câu hỏi (hoặc bấm Enter)">Hỏi AI</button>
-    </div>
-    <p class="hint">Bôi đen một đoạn để chỉ kiểm tra đoạn đó. Không bôi đen thì kiểm tra cả văn bản.</p>
 
     <div id="status"></div>
 
@@ -223,13 +320,15 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
 
   <footer>
     <div class="credit">
-      <span class="muted">Tài khoản AI:</span>
-      <button id="btnCredit" title="Kiểm tra API key còn dùng được và tài khoản còn tiền không">🔎 Kiểm tra</button>
-      <button id="btnTopup" title="Mở trang thanh toán của Claude để xem số dư và nạp tiền">💳 Nạp tiền</button>
+      <div class="credit-head"><b>💳 Tài khoản AI</b>
+        <span><button id="btnCredit" title="Kiểm tra API key còn dùng được và tài khoản còn tiền không">Kiểm tra</button><button id="btnTopup" title="Mở trang thanh toán của Claude để xem số dư và nạp tiền">Nạp tiền</button></span>
+      </div>
       <div id="usageInfo" class="muted"></div>
     </div>
-    <button id="btnSettings" class="link">⚙ Cài đặt</button>
-    <span id="versionInfo" class="muted" style="float:right; padding-top:6px"></span>
+    <div class="foot">
+      <button id="btnSettings" class="link">⚙️ Cài đặt</button>
+      <span id="versionInfo" class="muted"></span>
+    </div>
   </footer>
 
   <script>

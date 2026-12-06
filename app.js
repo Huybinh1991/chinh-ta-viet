@@ -144,6 +144,61 @@
     state.busy = b;
     var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit", "btnDeadline", "btnSummary", "btnAsk"];
     for (var i = 0; i < ids.length; i++) $(ids[i]).disabled = b;
+    // Nút vừa bấm hiện vòng xoay "Đang chạy…"
+    var tiles = document.querySelectorAll(".tile.running");
+    for (var k = 0; k < tiles.length; k++) tiles[k].className = tiles[k].className.replace(/\s*running/g, "");
+    if (b && state.lastTile) state.lastTile.className += " running";
+    if (!b) state.lastTile = null;
+  }
+  // Nhớ nút chức năng người dùng vừa bấm (để hiện trạng thái đang chạy)
+  function trackTiles() {
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      while (t && t !== document.body) {
+        if (t.className && typeof t.className === "string" && /(^|\s)tile(\s|$)/.test(t.className)) { state.lastTile = t; return; }
+        if (t.id === "quickAsk" || t.id === "btnAsk" || t.id === "qaInput") { state.lastTile = $("btnAsk"); return; }
+        t = t.parentNode;
+      }
+    }, true);
+  }
+  // Nhãn trên nút AI: "AI" khi đã có API key, "Cần API key" khi chưa
+  function refreshAiPills() {
+    var hasKey = !!store(KEYS.apiKey);
+    var pills = document.querySelectorAll(".pill.ai, .pill.nokey");
+    for (var i = 0; i < pills.length; i++) {
+      pills[i].className = "pill " + (hasKey ? "ai" : "nokey");
+      pills[i].textContent = hasKey ? "AI" : "Cần API key";
+      pills[i].title = hasKey ? "Dùng AI (tốn một ít phí API)" : "Vào ⚙️ Cài đặt để nhập API key";
+    }
+  }
+  // Ô trên đầu cho biết đang kiểm tra cả văn bản hay chỉ đoạn đang chọn
+  function showScope(selected) {
+    var sc = $("scope");
+    if (!sc) return;
+    sc.textContent = selected ? "✂️ Đoạn đang chọn" : "📄 Cả văn bản";
+    sc.className = "scope" + (selected ? " sel" : "");
+  }
+  function watchScope(inWord) {
+    if (!inWord) {
+      var t = $("demoText"), upd = function () { showScope(t.value.substring(t.selectionStart, t.selectionEnd).replace(/\s/g, "").length > 1); };
+      t.onselect = t.onkeyup = t.onmouseup = t.onblur = upd;
+      return;
+    }
+    var timer = null;
+    function check() {
+      Word.run(function (ctx) {
+        var sel = ctx.document.getSelection();
+        sel.load("text");
+        return ctx.sync().then(function () { showScope((sel.text || "").replace(/\s/g, "").length > 1); });
+      }).then(null, function () { /* bỏ qua */ });
+    }
+    try {
+      Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, function () {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(check, 350);
+      });
+      check();
+    } catch (e) { /* Word cũ không hỗ trợ: giữ "Cả văn bản" */ }
   }
   function errText(e) { return (e && (e.message || e.toString())) || "Lỗi không rõ"; }
   function isLetter(ch) { return new RegExp("[" + VnChecker.LETTER_CLASS + "]").test(ch || ""); }
@@ -1085,7 +1140,7 @@
     var key = requireKey();
     if (!key) return;
     question = trim(question);
-    if (!question) { setStatus("Hãy gõ câu hỏi vào ô bên trên rồi bấm \"Hỏi AI\".", "err"); return; }
+    if (!question) { setStatus("Hãy gõ câu hỏi vào ô bên trên rồi bấm nút ➤ (hoặc Enter).", "err"); return; }
     var model = store(KEYS.model) || "claude-sonnet-5-5";
     setBusy(true);
     var t0 = new Date().getTime(), title = isSummary ? "📝 Tóm tắt văn bản" : "💬 " + question;
@@ -1532,6 +1587,7 @@
     store(KEYS.legalModel, $("legalModel").value);
     store(KEYS.skip, $("skipForeign").checked ? "1" : "0");
     saveFormatSettings();
+    refreshAiPills();
     toggleSettings(false);
     setStatus("Đã lưu cài đặt.", "ok");
   }
@@ -1569,17 +1625,27 @@
     $("btnSummary").onclick = function () { runQa("Tóm tắt", true); };
     $("btnAsk").onclick = function () { runQa($("qaInput").value, false); };
     $("qaInput").onkeydown = function (e) {
-      if ((e.key === "Enter" || e.keyCode === 13) && !e.shiftKey) { e.preventDefault(); runQa($("qaInput").value, false); }
+      if ((e.key === "Enter" || e.keyCode === 13) && !e.shiftKey) { e.preventDefault(); state.lastTile = $("btnAsk"); runQa($("qaInput").value, false); }
     };
     $("btnQaCopy").onclick = copyQa;
     $("btnQaClose").onclick = function () { $("qa").style.display = "none"; };
     $("btnTopup").onclick = openBilling;
+    var qs = $("quickAsk") ? $("quickAsk").getElementsByTagName("button") : [];
+    for (var i = 0; i < qs.length; i++) qs[i].onclick = function () {
+      if (state.busy) return;
+      $("qaInput").value = this.getAttribute("data-q");
+      runQa($("qaInput").value, false);
+    };
+    $("qaInput").oninput = function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 120) + "px"; };
+    trackTiles();
+    refreshAiPills();
+    watchScope(inWord);
     updateUsageInfo();
     render();
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.0.0", VERSION_DATE = "06/12/2026";
+  var VERSION_NO = "1.1.0", VERSION_DATE = "06/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
