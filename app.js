@@ -1578,8 +1578,11 @@
     render();
   }
 
-  if (window.__addinVersion && document.getElementById("versionInfo")) {
-    document.getElementById("versionInfo").textContent = "Phiên bản " + window.__addinVersion;
+  // Số phiên bản dễ nhớ: tăng 1 mỗi lần cập nhật (mã commit chỉ dùng để Word tự tải bản mới)
+  var VERSION_NO = 1, VERSION_DATE = "06/12/2026";
+  if (document.getElementById("versionInfo")) {
+    document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
+    document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
   }
   var ready = window.__officeReady || (window.Office && Office.onReady ? Office.onReady() : null);
   if (ready && ready.then) {
