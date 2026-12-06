@@ -52,6 +52,25 @@
     #demo textarea { width: 100%; height: 150px; padding: 8px; border: 1px solid #c5cdd8; border-radius: 4px; font-family: inherit; font-size: 13px; }
     .banner { background: #fff7e0; border: 1px solid #f2d57a; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
     footer { padding: 4px 12px 14px; }
+    .dl { background: #b54708; border-color: #b54708; }
+    .dl:hover { background: #93370d; }
+    .qa { background: #3949ab; border-color: #3949ab; }
+    .qa:hover { background: #2c3a8f; }
+    .card.deadline { border-left-color: #f79009; }
+    .ask { display: flex; margin-top: 8px; }
+    .ask textarea { flex: 1; resize: vertical; padding: 6px 8px; border: 1px solid #c5cdd8; border-radius: 4px; font-family: inherit; font-size: 13px; margin-right: 8px; }
+    .ask button { flex: 0 0 auto; padding: 6px 12px; }
+    .qa-box { display: none; background: #fff; border: 1px solid #c9cfe8; border-left: 4px solid #3949ab; border-radius: 4px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+    .qa-head { display: flex; align-items: flex-start; margin-bottom: 4px; }
+    .qa-head b { flex: 1; color: #2c3a8f; word-break: break-word; }
+    .qa-tools button { font-size: 11px; padding: 2px 7px; margin-left: 4px; }
+    #qaBody p { margin: 4px 0; }
+    #qaBody ul { margin: 4px 0; padding-left: 18px; }
+    #qaBody table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 12px; }
+    #qaBody th, #qaBody td { border: 1px solid #dde3ea; padding: 3px 5px; vertical-align: top; text-align: left; }
+    #qaBody th { background: #eef1f8; }
+    a.para-ref { color: #3949ab; }
+    .err-text { color: #9b1c1c; }
     .credit { border-top: 1px solid #dde3ea; padding-top: 8px; margin-bottom: 4px; }
     .credit button { font-size: 12px; padding: 3px 8px; margin-left: 4px; }
     #usageInfo { margin-top: 4px; }
@@ -131,9 +150,24 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
       <button id="btnFmtCheck" class="primary fmt" title="Kiểm tra Quốc hiệu, số ký hiệu, ngày tháng, căn cứ, nơi nhận, phông chữ, lề trang">📄 Kiểm tra thể thức</button>
       <button id="btnFmtApply" class="primary fmt" title="Tự áp phông, cỡ chữ, đậm/nghiêng, căn lề, thụt dòng, giãn dòng, lề trang">✨ Tự chỉnh thể thức</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnDeadline" class="primary dl" title="Tính thời hạn tạm giữ, tạm giam, điều tra trong văn bản (01 tháng = 30 ngày), so mức tối đa, báo sắp hết hạn. Không dùng AI.">⏱ Thời hạn tố tụng</button>
+      <button id="btnSummary" class="primary qa" title="AI tóm tắt văn bản, lập bảng nhiệm vụ và các mốc thời gian">📝 Tóm tắt văn bản</button>
+    </div>
+    <div class="ask">
+      <textarea id="qaInput" rows="2" placeholder="Hỏi AI về văn bản đang mở, ví dụ: Văn bản giao PC02 những việc gì?"></textarea>
+      <button id="btnAsk" class="primary qa" title="Gửi câu hỏi (hoặc bấm Enter)">Hỏi AI</button>
+    </div>
     <p class="hint">Bôi đen một đoạn để chỉ kiểm tra đoạn đó. Không bôi đen thì kiểm tra cả văn bản.</p>
 
     <div id="status"></div>
+
+    <div id="qa" class="qa-box">
+      <div class="qa-head"><b id="qaTitle"></b>
+        <span class="qa-tools"><button id="btnQaCopy" title="Sao chép câu trả lời">Sao chép</button><button id="btnQaClose" title="Đóng">✕</button></span>
+      </div>
+      <div id="qaBody"></div>
+    </div>
 
     <div id="toolbar" class="toolbar row">
       <button id="btnFixAll">Sửa tất cả lỗi chắc chắn</button>
@@ -207,7 +241,7 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
     (function () {
       // Báo cho Word biết add-in đã sẵn sàng ngay khi trang tải
       if (window.Office && Office.onReady) window.__officeReady = Office.onReady();
-      var FILES = ["vn-dict.js", "vn-checker.js", "legal-checker.js", "format-checker.js", "manifest-tool.js", "app.js"];
+      var FILES = ["vn-dict.js", "vn-checker.js", "legal-checker.js", "format-checker.js", "deadline-checker.js", "manifest-tool.js", "app.js"];
       var host = location.hostname, parts = location.pathname.split("/");
       var owner = host.split(".")[0], repo = parts[1] || "";
 

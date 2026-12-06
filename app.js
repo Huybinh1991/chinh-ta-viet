@@ -12,10 +12,10 @@
   var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.reviewModel", legalModel: "vnspell.legalModel",
     dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
   var BILLING_URL = "https://platform.claude.com/settings/billing";
-  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", legal: "Pink", legalai: "Pink", format: "Yellow" };
-  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
-  var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, format: 2, legal: 3, legalai: 3 };
-  var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thể thức văn bản", 3: "Căn cứ pháp lý" };
+  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow" };
+  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
+  var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
+  var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thời hạn tố tụng", 3: "Thể thức văn bản", 4: "Căn cứ pháp lý" };
   var MM = 2.8346, CM = 28.3465;
   var STATUS = {
     sai: { label: "✗ Sai", cls: "st-bad", order: 0 },
@@ -142,13 +142,13 @@
   }
   function setBusy(b) {
     state.busy = b;
-    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit"];
+    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit", "btnDeadline", "btnSummary", "btnAsk"];
     for (var i = 0; i < ids.length; i++) $(ids[i]).disabled = b;
   }
   function errText(e) { return (e && (e.message || e.toString())) || "Lỗi không rõ"; }
   function isLetter(ch) { return new RegExp("[" + VnChecker.LETTER_CLASS + "]").test(ch || ""); }
   function openIssues() { return state.issues.filter(function (i) { return !i.done; }); }
-  function isLegal(is) { return is.kind === "legal" || is.kind === "legalai" || is.kind === "format"; }
+  function isLegal(is) { return is.kind === "legal" || is.kind === "legalai" || is.kind === "format" || is.kind === "deadline"; }
   function fmtSettings() {
     var d = FormatChecker.DEFAULTS, saved = {};
     try { saved = JSON.parse(store(KEYS.format) || "{}") || {}; } catch (e) { saved = {}; }
@@ -202,7 +202,7 @@
   function noSearch() { return P.reject(new Error("Không xác định được vị trí trích dẫn trong văn bản.")); }
 
   var WordDoc = {
-    getText: function () {
+    getText: function (minSel) {
       return Word.run(function (ctx) {
         var sel = ctx.document.getSelection();
         var body = ctx.document.body;
@@ -210,7 +210,7 @@
         body.load("text");
         return ctx.sync().then(function () {
           var s = sel.text || "";
-          if (s.replace(/\s/g, "").length > 1) return { text: s, scope: "đoạn đang chọn" };
+          if (s.replace(/\s/g, "").length > (minSel || 1)) return { text: s, scope: "đoạn đang chọn" };
           return { text: body.text || "", scope: "toàn bộ văn bản" };
         });
       });
@@ -326,9 +326,9 @@
       var pre = issue.wholeWord === false ? "()" : "(^|[^" + L + "])";
       return new RegExp(pre + core, issue.matchCase ? "g" : "gi");
     },
-    getText: function () {
+    getText: function (minSel) {
       var t = $("demoText"), s = t.value.substring(t.selectionStart, t.selectionEnd);
-      if (s.replace(/\s/g, "").length > 1) return P.resolve({ text: s, scope: "đoạn đang chọn" });
+      if (s.replace(/\s/g, "").length > (minSel || 1)) return P.resolve({ text: s, scope: "đoạn đang chọn" });
       return P.resolve({ text: t.value, scope: "toàn bộ ô văn bản" });
     },
     highlight: function () { return P.resolve(); },
@@ -965,6 +965,179 @@
   }
 
   // ------------------------------------------------------------------
+  // Kiểm tra thời hạn tố tụng (máy tự tính, không cần AI)
+  // ------------------------------------------------------------------
+  function runDeadline() {
+    if (state.busy) return;
+    if (!window.DeadlineChecker) { setStatus("Chưa tải xong bộ kiểm tra thời hạn. Đóng mở lại khung add-in rồi thử lại.", "err"); return; }
+    setBusy(true);
+    setStatus("Đang tính các thời hạn…");
+    var scope, res;
+    state.adapter.getText()
+      .then(function (r) {
+        scope = r.scope;
+        res = DeadlineChecker.check(VnChecker.nfc(r.text));
+        return replaceKinds(["deadline"], res.issues.map(function (f) {
+          return makeIssue("deadline", { status: f.status, display: f.display, search: f.search, reason: f.reason,
+            suggestions: f.suggestions, pos: f.pos, matchCase: true, wholeWord: false });
+        }));
+      })
+      .then(function () {
+        render();
+        if (!res.rows.length) {
+          setStatus("Không tìm thấy thời hạn tạm giữ, tạm giam hoặc điều tra nào (có số ngày/tháng hoặc mốc từ ngày… đến ngày…) trong " + scope + ".", "");
+          return;
+        }
+        var bad = res.issues.filter(function (i) { return i.status === "sai"; }).length;
+        var warn = res.issues.filter(function (i) { return i.status === "canh_bao"; }).length;
+        setStatus("Các thời hạn tìm thấy trong " + scope + (res.category ? " (tội " + res.category + ")" : "") + ":\n• " + res.rows.join("\n• ") +
+          "\n\n" + (bad || warn ? bad + " chỗ sai, " + warn + " chỗ cần lưu ý — xem chi tiết bên dưới." : "Các thời hạn khớp với cách tính 01 tháng = 30 ngày. ✓") +
+          "\nMáy chỉ tính theo những gì ghi trong văn bản; loại tội và mức tối đa cần bạn đối chiếu hồ sơ.", bad ? "" : (warn ? "" : "ok"));
+      }, function (e) { setStatus("Có lỗi: " + errText(e), "err"); })
+      .then(function () { setBusy(false); });
+  }
+
+  // ------------------------------------------------------------------
+  // Tóm tắt và hỏi đáp về văn bản (AI)
+  // ------------------------------------------------------------------
+  var QA_PROMPT =
+    "Bạn là trợ lý đọc hiểu văn bản hành chính, pháp lý tiếng Việt (cơ quan nhà nước, Công an nhân dân). " +
+    "Người dùng gửi một văn bản, mỗi đoạn có số thứ tự dạng [12] ở đầu, rồi đặt câu hỏi hoặc yêu cầu tóm tắt.\n" +
+    "Quy tắc:\n" +
+    "- Chỉ trả lời dựa trên nội dung văn bản; không suy diễn, không bịa. Văn bản không có thông tin thì nói rõ \"Văn bản không đề cập\".\n" +
+    "- Sau mỗi ý ghi nguồn dạng [đoạn 12] hoặc [đoạn 3, 5].\n" +
+    "- Viết tiếng Việt, ngắn gọn, rõ ràng. Liệt kê bằng dòng bắt đầu \"- \"; ý chính in đậm bằng **...**; " +
+    "bảng viết dạng | cột | cột | (dòng đầu là tiêu đề). Không dùng tiêu đề #.\n" +
+    "- Nếu câu hỏi cần tính ngày, dùng 01 tháng = 30 ngày cho thời hạn tố tụng hình sự và ghi phép tính.";
+  var SUMMARY_ASK =
+    "Hãy tóm tắt văn bản theo đúng bố cục sau:\n" +
+    "**Thông tin chung:** loại văn bản, cơ quan ban hành, số ký hiệu, ngày ban hành, trích yếu (1–2 dòng).\n" +
+    "**Nội dung chính:** 3–7 dòng gạch đầu dòng.\n" +
+    "**Bảng nhiệm vụ:** bảng | Đơn vị / người thực hiện | Nhiệm vụ | Thời hạn | Nguồn | (bỏ phần này nếu văn bản không giao nhiệm vụ).\n" +
+    "**Các mốc thời gian cần nhớ:** gạch đầu dòng, ghi rõ ngày (bỏ phần này nếu không có).";
+
+  function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function inlineMd(s) {
+    return escHtml(s)
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[(?:đoạn|Đoạn)\s*([\d,\s–\-và]+)\]/g, function (m, nums) {
+        return nums.split(/[,\s–\-]+|và/).filter(function (x) { return /^\d+$/.test(x); }).map(function (n) {
+          return "<a href=\"#\" class=\"para-ref\" data-p=\"" + n + "\">đoạn " + n + "</a>";
+        }).join(", ").replace(/^/, "[") + "]";
+      });
+  }
+  // Hiển thị câu trả lời: đoạn văn, gạch đầu dòng, chữ đậm, bảng
+  function renderMd(text) {
+    var lines = String(text).replace(/\r/g, "").split("\n"), html = [], i = 0;
+    while (i < lines.length) {
+      var l = lines[i];
+      if (/^\s*\|/.test(l)) {
+        var rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+        var t = "<table>";
+        rows.forEach(function (r, idx) {
+          if (/^[\s|:\-]+$/.test(r)) return;   // dòng kẻ |---|---|
+          var cells = r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+          var tag = idx === 0 ? "th" : "td";
+          t += "<tr>" + cells.map(function (c) { return "<" + tag + ">" + inlineMd(c.trim()) + "</" + tag + ">"; }).join("") + "</tr>";
+        });
+        html.push(t + "</table>");
+        continue;
+      }
+      if (/^\s*[-•*]\s+/.test(l)) {
+        var items = [];
+        while (i < lines.length && /^\s*[-•*]\s+/.test(lines[i])) { items.push("<li>" + inlineMd(lines[i].replace(/^\s*[-•*]\s+/, "")) + "</li>"); i++; }
+        html.push("<ul>" + items.join("") + "</ul>");
+        continue;
+      }
+      if (l.trim()) html.push("<p>" + inlineMd(l.replace(/^#+\s*/, "")) + "</p>");
+      i++;
+    }
+    return html.join("");
+  }
+
+  function paraSnippet(p) {
+    var s = String(p || "").split("\t")[0].replace(/^\s+/, "");
+    if (s.length > 60) { s = s.slice(0, 60); var cut = s.lastIndexOf(" "); if (cut > 20) s = s.slice(0, cut); }
+    return s.replace(/\s+$/, "");
+  }
+
+  function showQa(title, html, plain) {
+    var box = $("qa");
+    box.style.display = "block";
+    $("qaTitle").textContent = title;
+    $("qaBody").innerHTML = html;
+    state.qaPlain = plain || "";
+    var links = $("qaBody").querySelectorAll("a.para-ref");
+    for (var i = 0; i < links.length; i++) {
+      links[i].onclick = function (e) {
+        e.preventDefault();
+        var n = parseInt(this.getAttribute("data-p"), 10), p = state.qa && state.qa.paras[n - 1];
+        if (!p) return;
+        var snip = paraSnippet(p);
+        if (snip) selectIssue({ search: snip, display: snip, matchCase: true, wholeWord: false });
+      };
+    }
+  }
+
+  function runQa(question, isSummary) {
+    if (state.busy) return;
+    var key = requireKey();
+    if (!key) return;
+    question = trim(question);
+    if (!question) { setStatus("Hãy gõ câu hỏi vào ô bên trên rồi bấm \"Hỏi AI\".", "err"); return; }
+    var model = store(KEYS.model) || "claude-sonnet-5-5";
+    setBusy(true);
+    var t0 = new Date().getTime(), title = isSummary ? "📝 Tóm tắt văn bản" : "💬 " + question;
+    state.adapter.getText(isSummary ? 300 : 100000000)
+      .then(function (res) {
+        var text = VnChecker.nfc(res.text), np = numberParas(text);
+        if (!np.paras.length) throw new Error("Văn bản đang trống.");
+        // Văn bản khác lần trước thì bắt đầu cuộc hỏi đáp mới
+        if (!state.qa || state.qa.text !== text) state.qa = { text: text, paras: np.paras, history: [], numbered: np.numbered, scope: res.scope };
+        var qa = state.qa;
+        var messages = [];
+        var docBlock = { type: "text", cache_control: { type: "ephemeral" },
+          text: "VĂN BẢN (" + qa.scope + ", " + qa.paras.length + " đoạn):\n<<<\n" + qa.numbered + "\n>>>" };
+        qa.history.slice(-4).forEach(function (h, i) {
+          messages.push({ role: "user", content: i === 0 ? [docBlock, { type: "text", text: h.q }] : h.q });
+          messages.push({ role: "assistant", content: h.a });
+        });
+        var ask = isSummary ? SUMMARY_ASK : question;
+        messages.push({ role: "user", content: messages.length ? ask : [docBlock, { type: "text", text: ask }] });
+        showQa(title, "<p class=\"muted\">AI đang đọc văn bản…</p>");
+        setStatus("");
+        var last = 0;
+        return streamMessages({ model: model, max_tokens: 4000, system: QA_PROMPT, messages: messages }, key, 180000, function (txt) {
+          var now = new Date().getTime();
+          if (now - last < 150) return;
+          last = now;
+          showQa(title, renderMd(txt), txt);
+        }).then(function (r) {
+          showQa(title, renderMd(r.text) + "<p class=\"muted\">Mất " + Math.round((new Date().getTime() - t0) / 1000) +
+            " giây. Bấm [đoạn …] để xem chỗ đó trong văn bản. Kết quả AI chỉ để tham khảo.</p>", r.text);
+          qa.history.push({ q: ask, a: r.text || "(không có trả lời)" });
+          if (!isSummary) $("qaInput").value = "";
+        });
+      })
+      .then(null, function (e) { showQa(title, "<p class=\"err-text\">" + escHtml(errText(e)) + "</p>"); })
+      .then(function () { setBusy(false); });
+  }
+
+  function copyQa() {
+    var t = state.qaPlain || "";
+    if (!t) return;
+    var ta = document.createElement("textarea");
+    ta.value = t.replace(/\*\*/g, "");
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    setStatus(ok ? "Đã sao chép câu trả lời. Dán (Ctrl + V) vào chỗ cần dùng." : "Không sao chép được tự động. Hãy bôi đen câu trả lời rồi bấm Ctrl + C.", ok ? "ok" : "err");
+  }
+
+  // ------------------------------------------------------------------
   // Rà soát căn cứ pháp lý
   // ------------------------------------------------------------------
   function batchSentences(sentences) {
@@ -1300,7 +1473,7 @@
     var st = STATUS[is.status] || STATUS.can_kiem_tra;
     var text = is.kind === "aiwhole"
       ? "[AI rà soát – " + is.tag + "] " + (is.reason || "") + (is.related ? " Đối chiếu: «" + is.related + "»." : "")
-      : "[Rà soát căn cứ – " + st.label + "] " + (is.reason || "");
+      : "[" + (is.kind === "deadline" ? "Thời hạn tố tụng" : "Rà soát căn cứ") + " – " + st.label + "] " + (is.reason || "");
     if (is.suggestions.length) text += " Gợi ý: " + is.suggestions[0] + ".";
     if (is.sources && is.sources.length) text += " Nguồn: " + is.sources.join(" ; ");
     state.adapter.comment(is, text).then(function (n) {
@@ -1392,6 +1565,14 @@
     $("btnSave").onclick = saveSettings;
     $("btnClearDict").onclick = clearDict;
     $("btnCredit").onclick = checkCredit;
+    $("btnDeadline").onclick = runDeadline;
+    $("btnSummary").onclick = function () { runQa("Tóm tắt", true); };
+    $("btnAsk").onclick = function () { runQa($("qaInput").value, false); };
+    $("qaInput").onkeydown = function (e) {
+      if ((e.key === "Enter" || e.keyCode === 13) && !e.shiftKey) { e.preventDefault(); runQa($("qaInput").value, false); }
+    };
+    $("btnQaCopy").onclick = copyQa;
+    $("btnQaClose").onclick = function () { $("qa").style.display = "none"; };
     $("btnTopup").onclick = openBilling;
     updateUsageInfo();
     render();
