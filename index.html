@@ -32,6 +32,9 @@
     .card { background: #fff; border: 1px solid #dde3ea; border-left: 4px solid #f2c200; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; }
     .card.phrase { border-left-color: #e8833a; }
     .card.ai { border-left-color: #12a4b3; }
+    .card.aiwhole { border-left-color: #2e9e44; }
+    .card.aiwhole .wrong { color: #1f2933; font-weight: 600; }
+    .overview { display: none; background: #eef8f0; border: 1px solid #b7dfc1; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
     .card-head { margin-bottom: 3px; }
     .wrong { font-weight: 600; color: #b42318; font-size: 14px; }
     .count { color: #5b6573; margin-left: 6px; font-size: 12px; }
@@ -49,6 +52,9 @@
     #demo textarea { width: 100%; height: 150px; padding: 8px; border: 1px solid #c5cdd8; border-radius: 4px; font-family: inherit; font-size: 13px; }
     .banner { background: #fff7e0; border: 1px solid #f2d57a; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
     footer { padding: 4px 12px 14px; }
+    .credit { border-top: 1px solid #dde3ea; padding-top: 8px; margin-bottom: 4px; }
+    .credit button { font-size: 12px; padding: 3px 8px; margin-left: 4px; }
+    #usageInfo { margin-top: 4px; }
     .fmt { background: #8a5a00; border-color: #8a5a00; }
     .fmt:hover { background: #6e4800; }
     .card.format { border-left-color: #8a5a00; }
@@ -118,7 +124,7 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
 
     <div class="row">
       <button id="btnQuick" class="primary" title="Dùng luật chính tả tiếng Việt, miễn phí, không cần mạng">Kiểm tra nhanh</button>
-      <button id="btnAI" class="primary ai" title="Dùng AI Claude, bắt cả lỗi dùng từ theo ngữ cảnh">Kiểm tra bằng AI</button>
+      <button id="btnAI" class="primary ai" title="AI đọc cả văn bản: lỗi chính tả, dùng từ, ngữ pháp, dấu câu và lỗi tổng thể (không thống nhất, số liệu, đánh số, dẫn chiếu, mâu thuẫn)">🤖 AI rà soát toàn diện</button>
     </div>
     <button id="btnLegal" class="primary legal-btn" title="Kiểm tra số hiệu, hiệu lực và nội dung các điều luật được viện dẫn">⚖ Rà soát căn cứ pháp lý</button>
     <div class="row" style="margin-top:8px">
@@ -134,16 +140,18 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
       <button id="btnClear">Xóa tô màu</button>
     </div>
 
+    <div id="overview" class="overview"></div>
     <div id="issues"></div>
 
     <div id="settings">
       <b>Cài đặt</b>
-      <label for="apiKey">API key của Claude (cho nút "Kiểm tra bằng AI")</label>
+      <label for="apiKey">API key của Claude (cho các nút AI)</label>
       <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
-      <label for="model">Mô hình AI</label>
+      <label for="model">Mô hình cho "AI rà soát toàn diện"</label>
       <select id="model">
-        <option value="claude-haiku-5-5">Claude Haiku — nhanh, rẻ</option>
-        <option value="claude-sonnet-5-5">Claude Sonnet — kỹ hơn, đắt hơn</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet — khuyên dùng</option>
+        <option value="claude-opus-5-5">Claude Opus — kỹ nhất, đắt nhất</option>
+        <option value="claude-haiku-5-5">Claude Haiku — nhanh, rẻ, hay sót lỗi tổng thể</option>
       </select>
       <label for="legalModel">Mô hình cho rà soát căn cứ pháp lý</label>
       <select id="legalModel">
@@ -180,13 +188,59 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
   </main>
 
   <footer>
+    <div class="credit">
+      <span class="muted">Tài khoản AI:</span>
+      <button id="btnCredit" title="Kiểm tra API key còn dùng được và tài khoản còn tiền không">🔎 Kiểm tra</button>
+      <button id="btnTopup" title="Mở trang thanh toán của Claude để xem số dư và nạp tiền">💳 Nạp tiền</button>
+      <div id="usageInfo" class="muted"></div>
+    </div>
     <button id="btnSettings" class="link">⚙ Cài đặt</button>
+    <span id="versionInfo" class="muted" style="float:right; padding-top:6px"></span>
   </footer>
 
-  <script src="vn-checker.js"></script>
-  <script src="legal-checker.js"></script>
-  <script src="format-checker.js"></script>
-  <script src="manifest-tool.js"></script>
-  <script src="app.js"></script>
+  <script>
+    /*
+     * Tự nhận bản mới: hỏi GitHub mã phiên bản mới nhất (mã commit) rồi tải các file kèm mã đó.
+     * Có bản mới -> địa chỉ file đổi -> Word tải file mới; không đổi -> dùng lại bản đã lưu.
+     * Không cần xóa bộ nhớ đệm khi cập nhật.
+     */
+    (function () {
+      // Báo cho Word biết add-in đã sẵn sàng ngay khi trang tải
+      if (window.Office && Office.onReady) window.__officeReady = Office.onReady();
+      var FILES = ["vn-dict.js", "vn-checker.js", "legal-checker.js", "format-checker.js", "manifest-tool.js", "app.js"];
+      var host = location.hostname, parts = location.pathname.split("/");
+      var owner = host.split(".")[0], repo = parts[1] || "";
+
+      function loadAll(ver) {
+        window.__addinVersion = ver;
+        var i = 0;
+        (function next() {
+          if (i >= FILES.length) return;
+          var s = document.createElement("script");
+          s.src = FILES[i++] + "?v=" + encodeURIComponent(ver);
+          s.onload = next;
+          s.onerror = next;
+          document.body.appendChild(s);
+        })();
+      }
+      var fallback = "h" + Math.floor(new Date().getTime() / 3600000);   // đổi mỗi giờ nếu không hỏi được GitHub
+      if (!/github\.io$/.test(host) || !repo) { loadAll(fallback); return; }
+      var done = false;
+      function finish(v) { if (!done) { done = true; loadAll(v); } }
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "https://api.github.com/repos/" + owner + "/" + repo + "/commits/main?t=" + new Date().getTime(), true);
+        xhr.setRequestHeader("Accept", "application/vnd.github.sha");
+        xhr.timeout = 4000;
+        xhr.onload = function () {
+          var sha = (xhr.status === 200 && /^[0-9a-f]{7,40}/.test(xhr.responseText)) ? xhr.responseText.slice(0, 7) : fallback;
+          finish(sha);
+        };
+        xhr.onerror = xhr.ontimeout = function () { finish(fallback); };
+        xhr.send();
+        setTimeout(function () { finish(fallback); }, 5000);
+      } catch (e) { finish(fallback); }
+    })();
+  </script>
 </body>
 </html>

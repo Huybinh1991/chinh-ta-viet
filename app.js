@@ -9,12 +9,13 @@
   "use strict";
 
   var P = window.Promise || (window.OfficeExtension && window.OfficeExtension.Promise);
-  var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.model", legalModel: "vnspell.legalModel",
-    dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format" };
-  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", legal: "Pink", legalai: "Pink", format: "Yellow" };
-  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI chính tả", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
-  var GROUPS = { word: 0, phrase: 0, ai: 0, format: 1, legal: 2, legalai: 2 };
-  var GROUP_TITLES = { 1: "Thể thức văn bản", 2: "Căn cứ pháp lý" };
+  var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.reviewModel", legalModel: "vnspell.legalModel",
+    dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
+  var BILLING_URL = "https://platform.claude.com/settings/billing";
+  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "BrightGreen", legal: "Pink", legalai: "Pink", format: "Yellow" };
+  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
+  var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, format: 2, legal: 3, legalai: 3 };
+  var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thể thức văn bản", 3: "Căn cứ pháp lý" };
   var MM = 2.8346, CM = 28.3465;
   var STATUS = {
     sai: { label: "✗ Sai", cls: "st-bad", order: 0 },
@@ -27,19 +28,48 @@
   var SPELL_CHUNK = 3500;
   var LEGAL_MAX_SENTENCES = 40;
 
-  var SPELL_PROMPT =
-    "Bạn là chuyên gia soát lỗi chính tả tiếng Việt. Hãy tìm trong văn bản người dùng gửi: lỗi chính tả, " +
-    "lỗi gõ phím, sai dấu thanh, dùng nhầm từ (ví dụ: dành/giành, sát nhập/sáp nhập, chuẩn đoán/chẩn đoán), " +
-    "nhầm phụ âm (s/x, ch/tr, d/gi/r, l/n), nhầm vần (n/ng, c/t).\n" +
-    "KHÔNG sửa văn phong, KHÔNG viết lại câu, KHÔNG sửa tên riêng, từ nước ngoài, thuật ngữ chuyên ngành, " +
-    "cách viết i/y (lý/lí) hay vị trí dấu (hòa/hoà) vì đều được chấp nhận. Chỉ báo lỗi bạn chắc chắn.\n" +
-    "Trả về DUY NHẤT một đối tượng JSON, không viết gì thêm, theo mẫu:\n" +
-    "{\"loi\":[{\"sai\":\"...\",\"sua\":\"...\",\"giai_thich\":\"...\"}]}\n" +
-    "- \"sai\": chép NGUYÊN VĂN đoạn chứa lỗi từ văn bản (giữ đúng chữ hoa/thường và dấu), dài 2 đến 5 từ, " +
-    "gồm cả từ đứng cạnh để không nhầm với chỗ viết đúng.\n" +
-    "- \"sua\": đoạn đó sau khi sửa (chỉ thay phần sai, giữ nguyên phần còn lại).\n" +
-    "- \"giai_thich\": giải thích ngắn bằng tiếng Việt, dưới 20 từ.\n" +
-    "Nếu không có lỗi, trả về {\"loi\":[]}";
+  // Rà soát toàn diện bằng AI: gửi CẢ văn bản (các đoạn được đánh số) để AI đối chiếu giữa các phần
+  var REVIEW_FULL = 45000, REVIEW_PART = 12000;
+  var AI_TYPES = {
+    chinh_ta: ["Chính tả", 0], dung_tu: ["Dùng từ", 0], ngu_phap: ["Ngữ pháp", 0], dau_cau: ["Dấu câu", 0],
+    nhat_quan: ["Không thống nhất", 1], so_lieu: ["Số liệu, ngày tháng", 1], danh_so: ["Đánh số", 1],
+    tham_chieu: ["Dẫn chiếu nội bộ", 1], mau_thuan: ["Mâu thuẫn", 1], thieu_thua: ["Thiếu / thừa", 1], khac: ["Khác", 1]
+  };
+  var SEVERITY = { loi: { label: "Lỗi", cls: "st-bad" }, nen_sua: { label: "Nên sửa", cls: "st-warn" }, goi_y: { label: "Gợi ý", cls: "st-info" } };
+  var REVIEW_PROMPT =
+    "Bạn là chuyên viên soát xét văn bản hành chính, pháp lý tiếng Việt nhiều kinh nghiệm (văn bản của cơ quan nhà nước, lực lượng Công an nhân dân). " +
+    "Người dùng gửi TOÀN BỘ một văn bản; mỗi đoạn có số thứ tự dạng [12] ở đầu (số này không thuộc văn bản).\n" +
+    "Hãy đọc hết văn bản rồi soát lỗi ở HAI tầng:\n" +
+    "A. Lỗi trong câu: chính tả, gõ phím, sai dấu thanh; dùng sai từ, nhầm từ gần âm (sát nhập/sáp nhập, chuẩn đoán/chẩn đoán, yếu điểm/điểm yếu...); " +
+    "câu sai ngữ pháp, thiếu thành phần, tối nghĩa hoặc hiểu được hai nghĩa; dấu câu sai hoặc thiếu; lặp từ thừa.\n" +
+    "B. Lỗi tổng thể (so sánh giữa các phần của văn bản) — đây là phần QUAN TRỌNG NHẤT:\n" +
+    "1. nhat_quan: cùng một người, cơ quan, địa danh, chức danh, thuật ngữ, tên văn bản, chữ viết tắt nhưng viết khác nhau ở các chỗ; " +
+    "chữ viết tắt chưa được giải thích ở lần dùng đầu; cách gọi, ngôi xưng không thống nhất.\n" +
+    "2. so_lieu: số liệu mâu thuẫn giữa các phần; tổng không khớp các thành phần; số viết bằng số và bằng chữ không khớp; " +
+    "ngày tháng vô lý (ngày có hiệu lực trước ngày ký, thời hạn đã qua so với ngày văn bản, thứ không khớp ngày); tuổi, năm sinh, khoảng thời gian không khớp.\n" +
+    "3. danh_so: Phần, Chương, Mục, Điều, khoản, điểm; mục I, II hay 1, 2 hay a, b bị nhảy số, trùng số, sai thứ tự.\n" +
+    "4. tham_chieu: dẫn chiếu nội bộ (\"Điều 5\", \"khoản 2 Điều này\", \"mục II\", \"Phụ lục 1\", \"nêu trên\") trỏ tới phần không có hoặc sai nội dung; " +
+    "\"Nơi nhận: Như Điều 3\" mà Điều 3 không nêu đối tượng thi hành.\n" +
+    "5. mau_thuan: hai phần nói trái nhau; trích yếu hoặc tiêu đề không khớp nội dung; kết luận, đề xuất không khớp phần phân tích; " +
+    "người ký, thẩm quyền ký không khớp với cơ quan ban hành.\n" +
+    "6. thieu_thua: thiếu thành phần cần có theo loại văn bản (khi nhận diện được loại), đoạn lặp lại nội dung, câu bỏ dở.\n" +
+    "Quy tắc:\n" +
+    "- Không sửa văn phong khi câu đã đúng, không viết lại cả đoạn. Cách viết i/y (lý/lí) và vị trí dấu (hòa/hoà) đều được chấp nhận. " +
+    "Không sửa tên riêng nếu cả văn bản chỉ có một cách viết.\n" +
+    "- Không đánh giá hiệu lực của văn bản pháp luật được viện dẫn (đã có chức năng riêng).\n" +
+    "- Chỉ báo điều có căn cứ trong văn bản. Nghi ngờ nhưng không chắc thì đặt muc_do \"goi_y\".\n" +
+    "Cách làm: trước hết lập bảng kê ngắn gọn (tối đa 40 dòng) trong thẻ <bang_ke></bang_ke>: các tên người, cơ quan, thuật ngữ, chữ viết tắt và mọi cách viết của chúng; " +
+    "các con số, ngày tháng quan trọng; cấu trúc đánh số; các dẫn chiếu nội bộ. Rồi đối chiếu và trả kết quả trong thẻ <ketqua> bằng JSON hợp lệ:\n" +
+    "<ketqua>{\"tong_quan\":\"...\",\"loi\":[{\"doan\":12,\"loai\":\"nhat_quan\",\"muc_do\":\"loi\",\"sai\":\"...\",\"sua\":\"...\",\"giai_thich\":\"...\",\"lien_quan\":{\"doan\":3,\"trich\":\"...\"}}]}</ketqua>\n" +
+    "- tong_quan: 2–4 câu nhận xét chung về văn bản, nêu vấn đề lớn nhất.\n" +
+    "- doan: số đoạn có lỗi.\n" +
+    "- loai: một trong chinh_ta, dung_tu, ngu_phap, dau_cau (tầng A); nhat_quan, so_lieu, danh_so, tham_chieu, mau_thuan, thieu_thua (tầng B).\n" +
+    "- muc_do: \"loi\" (sai rõ ràng), \"nen_sua\" hoặc \"goi_y\".\n" +
+    "- sai: chép NGUYÊN VĂN từ đoạn đó, đúng từng ký tự và chữ hoa/thường, không kèm số [n]; đủ dài để chỉ khớp một chỗ (thường 2–8 từ, tối đa 30 từ).\n" +
+    "- sua: đoạn thay cho \"sai\" (chỉ đổi phần cần sửa, giữ nguyên phần còn lại); để \"\" nếu không sửa được bằng cách thay chữ.\n" +
+    "- giai_thich: tiếng Việt, dưới 40 từ; với lỗi tầng B phải nói rõ đối chiếu với chỗ nào.\n" +
+    "- lien_quan: chỗ dùng để đối chiếu (đoạn khác bị mâu thuẫn hoặc viết khác), \"trich\" chép nguyên văn; bỏ trường này nếu không có.\n" +
+    "Sắp xếp loi theo thứ tự đoạn; tối đa 80 lỗi, ưu tiên lỗi nghiêm trọng. Không có lỗi thì \"loi\":[].";
 
   function legalPrompt() {
     var d = new Date();
@@ -106,7 +136,7 @@
   }
   function setBusy(b) {
     state.busy = b;
-    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear"];
+    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit"];
     for (var i = 0; i < ids.length; i++) $(ids[i]).disabled = b;
   }
   function errText(e) { return (e && (e.message || e.toString())) || "Lỗi không rõ"; }
@@ -340,6 +370,14 @@
     $("toolbar").style.display = open.length ? "flex" : "none";
     $("btnFixAll").style.display = fixable.length ? "" : "none";
 
+    var ov = $("overview");
+    if (ov) {
+      var showOv = !!state.overview && open.some(function (i) { return i.kind === "ai" || i.kind === "aiwhole"; });
+      ov.style.display = showOv ? "block" : "none";
+      ov.innerHTML = "";
+      if (showOv) { ov.appendChild(el("b", "", "Nhận xét chung của AI: ")); ov.appendChild(document.createTextNode(state.overview)); }
+    }
+
     var lastGroup = 0;
     open.forEach(function (is) {
       var g = GROUPS[is.kind] || 0;
@@ -348,8 +386,9 @@
       var st = isLegal(is) ? (STATUS[is.status] || STATUS.can_kiem_tra) : null;
       var card = el("div", "card " + is.kind + (st ? " " + st.cls : ""));
       var head = el("div", "card-head");
-      head.appendChild(el("span", "tag", TAGS[is.kind]));
+      head.appendChild(el("span", "tag", is.tag ? "AI · " + is.tag : TAGS[is.kind]));
       if (st) head.appendChild(el("span", "badge " + st.cls, st.label));
+      else if (is.severity && SEVERITY[is.severity]) head.appendChild(el("span", "badge " + SEVERITY[is.severity].cls, SEVERITY[is.severity].label));
       card.appendChild(head);
       card.appendChild(el("div", st ? "cite" : "wrong", is.display));
       if (!st && is.count > 1) card.appendChild(el("span", "count", "× " + is.count + " chỗ"));
@@ -357,6 +396,8 @@
       if (is.kind === "legalai" && !is.search && is.context) {
         card.appendChild(el("div", "muted", "Trong câu: " + is.context.slice(0, 160)));
       }
+      if (is.kind === "aiwhole" && !is.search && is.para) card.appendChild(el("div", "muted", "Ở đoạn thứ " + is.para + " của văn bản."));
+      if (is.related) card.appendChild(el("div", "muted", "Đối chiếu với: «" + is.related + "»" + (is.relatedPara ? " (đoạn " + is.relatedPara + ")" : "")));
 
       var sugg = el("div", "sugg");
       if (is.suggestions.length) {
@@ -368,7 +409,7 @@
           sugg.appendChild(b);
         });
         card.appendChild(sugg);
-      } else if (!st) {
+      } else if (!st && is.kind !== "aiwhole") {
         sugg.appendChild(el("span", "muted", "Chưa có gợi ý — bấm \"Tìm\" rồi tự sửa trong văn bản."));
         card.appendChild(sugg);
       }
@@ -376,7 +417,10 @@
 
       var act = el("div", "actions");
       if (is.search) act.appendChild(button("Tìm", "", function () { selectIssue(is); }));
-      if (st && is.kind !== "format" && state.canComment && is.search && is.status !== "dung") {
+      if (is.related) act.appendChild(button("Xem chỗ đối chiếu", "", function () {
+        selectIssue({ search: is.related, display: is.related, matchCase: true, wholeWord: false, cursor: is.relCursor });
+      }));
+      if ((st || is.kind === "aiwhole") && is.kind !== "format" && state.canComment && is.search && is.status !== "dung") {
         act.appendChild(button("Ghi chú vào văn bản", "", function () { commentIssue(is); }));
       }
       act.appendChild(button(is.status === "dung" ? "Ẩn" : "Bỏ qua", "", function () { ignoreIssue(is); }));
@@ -412,7 +456,7 @@
     if (status === 403) return "API key không có quyền dùng mô hình này. " + msg;
     if (status === 404) return "Không tìm thấy mô hình AI. Thử chọn mô hình khác trong Cài đặt. " + msg;
     if (status === 429) return "Gửi quá nhiều yêu cầu hoặc tài khoản hết hạn mức. Thử lại sau ít phút. " + msg;
-    if (status === 400 && /credit|balance/i.test(msg)) return "Tài khoản Claude API hết tiền. Hãy nạp thêm ở mục Billing.";
+    if (status === 400 && /credit|balance/i.test(msg)) return "Tài khoản Claude API hết tiền. Bấm \"💳 Nạp tiền\" ở cuối khung để nạp thêm.";
     if (status >= 500) return "Máy chủ Claude đang bận (mã " + status + "). Thử lại sau.";
     return "Lỗi từ Claude API (mã " + status + "): " + msg;
   }
@@ -446,6 +490,7 @@
       var payload = { model: opts.model, max_tokens: opts.maxTokens || 4096, system: opts.system, messages: messages };
       if (opts.tools) payload.tools = opts.tools;
       return postMessages(payload, opts.key, opts.timeout).then(function (data) {
+        addUsage(data.usage);
         (data.content || []).forEach(function (b) { if (b.type === "text") text += b.text; });
         if (data.stop_reason === "pause_turn" && rounds++ < 4) {
           messages = messages.concat([{ role: "assistant", content: data.content }]);
@@ -455,6 +500,53 @@
       });
     }
     return step();
+  }
+
+  // Ghi lại lượng dùng AI trong tháng (chỉ lưu trên máy này)
+  function monthKey() { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1); }
+  function loadUsage() {
+    var u = null;
+    try { u = JSON.parse(store(KEYS.usage) || "null"); } catch (e) { u = null; }
+    if (!u || u.month !== monthKey()) u = { month: monthKey(), calls: 0, input: 0, output: 0 };
+    return u;
+  }
+  function addUsage(us) {
+    if (!us) return;
+    var u = loadUsage();
+    u.calls++;
+    u.input += (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) + (us.cache_read_input_tokens || 0);
+    u.output += us.output_tokens || 0;
+    store(KEYS.usage, JSON.stringify(u));
+    updateUsageInfo();
+  }
+  function fmtTokens(n) { return n < 1000 ? String(n) : n >= 1000000 ? (n / 1000000).toFixed(1).replace(".", ",") + " triệu" : Math.round(n / 1000) + " nghìn"; }
+  function updateUsageInfo() {
+    var box = $("usageInfo");
+    if (!box) return;
+    var u = loadUsage(), m = u.month.split("-");
+    box.textContent = u.calls
+      ? "Tháng " + m[1] + "/" + m[0] + " máy này đã gọi AI " + u.calls + " lần (đọc ~" + fmtTokens(u.input) + ", viết ~" + fmtTokens(u.output) + " token)."
+      : "Tháng này máy này chưa dùng AI.";
+  }
+
+  // Kiểm tra API key và tài khoản còn tiền không (gửi 1 yêu cầu rất nhỏ, tốn không đáng kể)
+  function checkCredit() {
+    if (state.busy) return;
+    var key = requireKey();
+    if (!key) return;
+    setBusy(true);
+    setStatus("Đang kiểm tra tài khoản AI…");
+    postMessages({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "." }] }, key, 30000)
+      .then(function (data) {
+        addUsage(data.usage);
+        setStatus("✓ API key hoạt động và tài khoản còn tiền, dùng AI được. Muốn xem số dư cụ thể hoặc nạp thêm, bấm \"💳 Nạp tiền\".", "ok");
+      }, function (e) { setStatus(errText(e), "err"); })
+      .then(function () { setBusy(false); });
+  }
+  function openBilling() {
+    openLink(BILLING_URL);
+    setStatus("Đã mở trang thanh toán của Claude. Đăng nhập, xem \"Credit balance\" (số dư), bấm \"Buy credits\" để nạp. " +
+      "Nên bật \"Auto-reload\" để tự nạp khi gần hết tiền.", "");
   }
 
   function requireKey() {
@@ -519,42 +611,167 @@
     try { return JSON.parse(body.slice(s, e + 1)); } catch (err) { return null; }
   }
 
+  // Đánh số các đoạn để AI chỉ được vị trí
+  function numberParas(text) {
+    var paras = [], out = [];
+    text.split(/\r\n|\r|\n|\u000b/).forEach(function (t) {
+      if (!trim(t)) return;
+      paras.push(t);
+      out.push("[" + paras.length + "] " + t);
+    });
+    return { paras: paras, numbered: out.join("\n") };
+  }
+
+  // Chia văn bản dài thành các phần (theo đoạn) để soát câu chữ từng phần
+  function partRanges(paras) {
+    var ranges = [], start = 1, len = 0;
+    paras.forEach(function (p, i) {
+      if (len && len + p.length > REVIEW_PART) { ranges.push([start, i]); start = i + 1; len = 0; }
+      len += p.length + 6;
+    });
+    ranges.push([start, paras.length]);
+    return ranges;
+  }
+
+  // Tìm lại đoạn AI chép trong văn bản (chấp nhận khác biệt nhỏ về khoảng trắng, ngoặc kép, gạch nối)
+  function flexRe(s) {
+    var esc = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\s+/g, "\\s+")
+      .replace(/["\u201c\u201d\u201e]/g, "[\"\u201c\u201d\u201e]")
+      .replace(/['\u2018\u2019]/g, "['\u2018\u2019]")
+      .replace(/[-\u2013\u2014]/g, "[-\u2013\u2014]");
+    return new RegExp(esc);
+  }
+  function locate(s, para, full) {
+    if (!s) return null;
+    if (para && para.indexOf(s) >= 0) return s;
+    if (full.indexOf(s) >= 0) return s;
+    var re = flexRe(s), m = (para && re.exec(para)) || re.exec(full);
+    return m ? m[0] : null;
+  }
+
+  // Đọc kết quả; nếu câu trả lời bị cắt giữa chừng thì vẫn cố lấy các lỗi đã viết xong
+  function parseReview(out) {
+    var obj = extractJSON(out, "ketqua");
+    if (obj && (obj.loi || obj.tong_quan)) return obj;
+    var at = out.lastIndexOf("\"loi\"");
+    if (at < 0) return null;
+    var list = [], depth = 0, start = -1, inStr = false, esc = false, i, ch;
+    for (i = out.indexOf("[", at) + 1; i > 0 && i < out.length; i++) {
+      ch = out.charAt(i);
+      if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === "\"") inStr = false; continue; }
+      if (ch === "\"") inStr = true;
+      else if (ch === "{") { if (!depth) start = i; depth++; }
+      else if (ch === "}") {
+        depth--;
+        if (!depth && start >= 0) { try { list.push(JSON.parse(out.slice(start, i + 1))); } catch (e) { /* bỏ qua */ } start = -1; }
+      } else if (ch === "]" && !depth) break;
+    }
+    var tq = /"tong_quan"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(out), tong = "";
+    if (tq) { try { tong = JSON.parse("\"" + tq[1] + "\""); } catch (e) { tong = ""; } }
+    return list.length || tong ? { tong_quan: tong, loi: list, partial: true } : null;
+  }
+
+  function aiIssue(x, ctx) {
+    var type = AI_TYPES[x.loai] ? x.loai : (x.loai ? "khac" : "chinh_ta");
+    var whole = AI_TYPES[type][1] === 1;
+    var sai = trim(VnChecker.nfc(x.sai || "")), sua = trim(VnChecker.nfc(x.sua || ""));
+    var n = parseInt(x.doan, 10) || 0, para = ctx.paras[n - 1] || "";
+    var found = locate(sai, para, ctx.text);
+    if (found && found.length > 250) found = null;
+    if (!found && !whole) return null; // lỗi câu chữ mà không tìm thấy chỗ thì bỏ (tránh AI đoán sai)
+    if (!found && !trim(x.giai_thich || "")) return null;
+    var sev = SEVERITY[x.muc_do] ? x.muc_do : "nen_sua";
+    var rel = null, relPara = 0;
+    if (x.lien_quan && x.lien_quan.trich) {
+      relPara = parseInt(x.lien_quan.doan, 10) || 0;
+      rel = locate(trim(VnChecker.nfc(x.lien_quan.trich)), ctx.paras[relPara - 1] || "", ctx.text);
+      if (rel && (rel.length > 250 || rel === found)) rel = null;
+    }
+    return makeIssue(whole ? "aiwhole" : "ai", {
+      display: found || sai || (para ? para.slice(0, 90) + (para.length > 90 ? "…" : "") : "(cả văn bản)"),
+      search: found, reason: trim(x.giai_thich || "") || "AI đề xuất sửa",
+      suggestions: found && sua && sua !== found ? [sua] : [],
+      confident: !whole && sev === "loi", count: 1,
+      pos: n * 100000 + (found && para.indexOf(found) > 0 ? para.indexOf(found) : 0),
+      matchCase: true,
+      wholeWord: !!found && !/\s/.test(found) && isLetter(found.charAt(0)) && isLetter(found.charAt(found.length - 1)),
+      tag: AI_TYPES[type][0], severity: sev, para: n,
+      related: rel, relatedPara: relPara, context: !found && para ? para : ""
+    });
+  }
+
+  function reviewSummary(scope, found, failed) {
+    var a = 0, b = 0;
+    found.forEach(function (i) { if (i.kind === "ai") a++; else b++; });
+    var msg = found.length
+      ? "AI tìm thấy " + a + " lỗi câu chữ và " + b + " vấn đề tổng thể trong " + scope + ". Bấm gợi ý màu xanh để sửa, bấm \"Tìm\" để xem chỗ đó."
+      : "AI không phát hiện lỗi nào trong " + scope + ". 🎉";
+    if (failed) msg += " (Có " + failed + " lượt AI trả lời không đọc được, kết quả có thể chưa đủ — hãy thử lại.)";
+    setStatus(msg, found.length ? "" : "ok");
+  }
+
   function runAI() {
     if (state.busy) return;
     var key = requireKey();
     if (!key) return;
-    var model = store(KEYS.model) || "claude-haiku-5-5";
+    var model = store(KEYS.model) || "claude-sonnet-5-5";
     setBusy(true);
     setStatus("Đang lấy văn bản…");
-    var scope, found = [], seen = {};
+    var scope, ctx, found = [], seen = {}, overview = "", failed = 0, done = 0, lastErr = null;
 
     state.adapter.getText()
       .then(function (res) {
         scope = res.scope;
-        var chunks = splitChunks(VnChecker.nfc(res.text));
-        if (!chunks.length) throw new Error("Văn bản đang trống.");
-        return sequence(chunks, function (chunk, i) {
-          setStatus("AI đang đọc phần " + (i + 1) + "/" + chunks.length + "…");
-          return callClaude({ key: key, model: model, system: SPELL_PROMPT,
-            user: "Văn bản cần soát lỗi:\n<<<\n" + chunk + "\n>>>" }).then(function (out) {
-            var obj = extractJSON(out);
-            var list = (obj && (obj.loi || obj.errors)) || [];
-            list.forEach(function (x) {
-              if (!x) return;
-              var sai = trim(VnChecker.nfc(x.sai)), sua = trim(VnChecker.nfc(x.sua));
-              if (!sai || !sua || sai === sua || sai.length > 250 || chunk.indexOf(sai) < 0 || seen[sai]) return;
-              seen[sai] = true;
-              found.push(makeIssue("ai", {
-                display: sai, search: sai, reason: x.giai_thich || "AI đề xuất sửa",
-                suggestions: [sua], confident: true, count: 1, pos: chunk.indexOf(sai),
-                matchCase: true, wholeWord: isLetter(sai.charAt(0)) && isLetter(sai.charAt(sai.length - 1))
-              }));
-            });
+        var text = VnChecker.nfc(res.text);
+        var np = numberParas(text);
+        if (!np.paras.length) throw new Error("Văn bản đang trống.");
+        ctx = { text: text, paras: np.paras };
+        // Khối văn bản đặt trước và được lưu đệm (cache) để các lượt sau đọc lại rẻ và nhanh
+        var docBlock = { type: "text", cache_control: { type: "ephemeral" },
+          text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" };
+        var jobs;
+        if (np.numbered.length <= REVIEW_FULL) {
+          jobs = [{ label: "AI đang đọc và đối chiếu toàn bộ văn bản", ask: "Hãy rà soát cả tầng A và tầng B cho toàn bộ văn bản.", main: true }];
+        } else {
+          jobs = [{ label: "AI đang đối chiếu tổng thể cả văn bản", main: true,
+            ask: "Văn bản dài nên được soát làm nhiều lượt. Lượt này CHỈ soát tầng B (lỗi tổng thể) cho toàn văn bản; không báo lỗi tầng A." }];
+          var ranges = partRanges(np.paras);
+          ranges.forEach(function (r, i) {
+            jobs.push({ label: "AI đang soát câu chữ phần " + (i + 1) + "/" + ranges.length,
+              ask: "Lượt này CHỈ soát tầng A (lỗi trong câu) trong các đoạn từ [" + r[0] + "] đến [" + r[1] + "]. " +
+                "Tầng B đã được soát ở lượt khác. Không cần lập bảng kê; để tong_quan là \"\"." });
           });
+        }
+        return sequence(jobs, function (job, i) {
+          setStatus(job.label + (jobs.length > 1 ? " (lượt " + (i + 1) + "/" + jobs.length + ")" : "") +
+            "… Việc này thường mất 1–3 phút, bạn cứ để khung này mở.");
+          return callClaude({ key: key, model: model, system: REVIEW_PROMPT, maxTokens: 16000, timeout: 300000,
+            user: [docBlock, { type: "text", text: job.ask }] })
+            .then(function (out) {
+              var obj = parseReview(out);
+              if (!obj) { failed++; return; }
+              done++;
+              if (obj.partial) failed++;
+              if (job.main && obj.tong_quan) overview = trim(String(obj.tong_quan));
+              (obj.loi || []).forEach(function (x) {
+                var is = x && typeof x === "object" ? aiIssue(x, ctx) : null;
+                if (!is) return;
+                var k = is.kind + "|" + (is.search || is.display) + "|" + is.reason.slice(0, 40);
+                if (seen[k]) return;
+                seen[k] = true;
+                found.push(is);
+              });
+            }, function (e) { failed++; lastErr = e; });
         });
       })
-      .then(function () { return replaceKinds(["ai"], found); })
-      .then(function () { render(); summary(scope); }, function (e) { setStatus(errText(e), "err"); })
+      .then(function () {
+        if (!done && lastErr) throw lastErr;
+        if (!done) throw new Error("AI trả lời không đúng định dạng. Hãy thử lại.");
+        state.overview = overview;
+        return replaceKinds(["ai", "aiwhole"], found);
+      })
+      .then(function () { render(); reviewSummary(scope, found, failed); }, function (e) { setStatus(errText(e), "err"); })
       .then(function () { setBusy(false); });
   }
 
@@ -874,7 +1091,9 @@
 
   function commentIssue(is) {
     var st = STATUS[is.status] || STATUS.can_kiem_tra;
-    var text = "[Rà soát căn cứ – " + st.label + "] " + (is.reason || "");
+    var text = is.kind === "aiwhole"
+      ? "[AI rà soát – " + is.tag + "] " + (is.reason || "") + (is.related ? " Đối chiếu: «" + is.related + "»." : "")
+      : "[Rà soát căn cứ – " + st.label + "] " + (is.reason || "");
     if (is.suggestions.length) text += " Gợi ý: " + is.suggestions[0] + ".";
     if (is.sources && is.sources.length) text += " Nguồn: " + is.sources.join(" ; ");
     state.adapter.comment(is, text).then(function (n) {
@@ -901,7 +1120,7 @@
     if (state.busy) return;
     setBusy(true);
     state.adapter.clearHighlight(state.issues)
-      .then(function () { state.issues = []; render(); setStatus("Đã xóa tô màu và danh sách.", "ok"); },
+      .then(function () { state.issues = []; state.overview = ""; render(); setStatus("Đã xóa tô màu và danh sách.", "ok"); },
         function (e) { setStatus(errText(e), "err"); })
       .then(function () { setBusy(false); });
   }
@@ -915,7 +1134,7 @@
     box.style.display = show ? "block" : "none";
     if (show) {
       $("apiKey").value = store(KEYS.apiKey) || "";
-      $("model").value = store(KEYS.model) || "claude-haiku-5-5";
+      $("model").value = store(KEYS.model) || "claude-sonnet-5-5";
       $("legalModel").value = store(KEYS.legalModel) || "claude-sonnet-5-5";
       $("skipForeign").checked = skipForeign();
       loadFormatSettings();
@@ -965,11 +1184,19 @@
     $("btnSettings").onclick = function () { toggleSettings(); };
     $("btnSave").onclick = saveSettings;
     $("btnClearDict").onclick = clearDict;
+    $("btnCredit").onclick = checkCredit;
+    $("btnTopup").onclick = openBilling;
+    updateUsageInfo();
     render();
   }
 
-  if (window.Office && Office.onReady) {
-    Office.onReady(function (info) { start(!!(info && info.host === Office.HostType.Word)); });
+  if (window.__addinVersion && document.getElementById("versionInfo")) {
+    document.getElementById("versionInfo").textContent = "Phiên bản " + window.__addinVersion;
+  }
+  var ready = window.__officeReady || (window.Office && Office.onReady ? Office.onReady() : null);
+  if (ready && ready.then) {
+    ready.then(function (info) { start(!!(info && info.host === Office.HostType.Word)); },
+      function () { start(false); });
   } else {
     // office.js không tải được (đang mở ngoài Word hoặc mất mạng) -> chế độ thử
     if (!P) { document.body.innerHTML = "Trình duyệt quá cũ, hãy mở bằng Chrome hoặc Edge."; return; }

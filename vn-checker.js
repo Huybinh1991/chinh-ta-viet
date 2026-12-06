@@ -98,7 +98,8 @@
     var parses = [];
     if (base.indexOf("qu") === 0) {
       var rq = base.slice(1); // giữ "u" làm âm đệm: "quốc" -> q + "uôc"
-      if (rq.length > 1 && RHYMES[rq]) parses.push({ onset: "qu", rhyme: rq });
+      // Sau "q", âm đệm viết là "u" thay cho "o": quan = q + oan, quen = q + oen, quăng = q + oăng
+      if (rq.length > 1 && (RHYMES[rq] || RHYMES["o" + rq.slice(1)])) parses.push({ onset: "qu", rhyme: rq });
       return parses;
     }
     if (base.charAt(0) === "q") return parses; // q luôn phải đi với u
@@ -364,16 +365,118 @@
     return tokens;
   }
 
+  // ---------------------------------------------------------------
+  // 8. Từ điển và ngữ cảnh (dùng vn-dict.js nếu có)
+  // ---------------------------------------------------------------
+  var SYL = null, WORDS = null, FREQ = {};
+  function loadDict() {
+    if (SYL) return true;
+    var d = root.VnDict || (typeof require !== "undefined" ? (function () { try { return require("./vn-dict.js"); } catch (e) { return null; } })() : null);
+    if (!d) return false;
+    SYL = {}; WORDS = {}; FREQ = {};
+    d.syllables.split("|").forEach(function (x) { SYL[x] = true; });
+    d.words.split("|").forEach(function (x) {
+      WORDS[x] = true;
+      x.split(" ").forEach(function (y) { FREQ[y] = (FREQ[y] || 0) + 1; });
+    });
+    return true;
+  }
+  function known(s) { return !SYL || SYL[s] === true; }
+  function isWord(parts) { return !!WORDS && WORDS[parts.join(" ")] === true; }
+
+  // Các từ đứng sát bên (không cách bởi dấu câu)
+  function neighbors(tokens, i) {
+    function linked(a, b) { return tokens[b] && /^[ \t ]+$/.test(tokens[b].sep); }
+    var p1 = i > 0 && linked(i - 1, i) ? tokens[i - 1].lower : null;
+    var p2 = p1 && i > 1 && linked(i - 2, i - 1) ? tokens[i - 2].lower : null;
+    var n1 = linked(i, i + 1) ? tokens[i + 1].lower : null;
+    var n2 = n1 && linked(i + 1, i + 2) ? tokens[i + 2].lower : null;
+    return { p1: p1, p2: p2, n1: n1, n2: n2 };
+  }
+  // Điểm ngữ cảnh của từ c tại vị trí có các từ bên cạnh nb; trả về điểm và từ ghép tìm thấy
+  function contextScore(c, nb) {
+    var best = 0, phrase = null, side = 0;
+    function test(parts, pts, sd) { if (pts > best && isWord(parts)) { best = pts; phrase = parts.join(" "); side = sd; } }
+    if (nb.p1) test([nb.p1, c], 3, -1);
+    if (nb.n1) test([c, nb.n1], 3, 1);
+    if (nb.p2) test([nb.p2, nb.p1, c], 4, -1);
+    if (nb.p1 && nb.n1) test([nb.p1, c, nb.n1], 4, 0);
+    if (nb.n2) test([c, nb.n1, nb.n2], 4, 1);
+    return { score: best, phrase: phrase, side: side };
+  }
+
+  // Mọi biến thể dấu thanh / dấu mũ của một tiếng (để tìm từ đúng khi gõ thiếu hoặc sai dấu)
+  function diacriticVariants(lower) {
+    var st = stripTone(lower), bases = {}, out = [], i, j, t;
+    var plain = st.base;
+    bases[plain] = true;
+    for (i = 0; i < plain.length; i++) {
+      var fam = FAMILY[plain.charAt(i)];
+      if (!fam || fam === "iy") continue;
+      var keys = Object.keys(bases);
+      for (j = 0; j < keys.length; j++) {
+        for (var f = 0; f < fam.length; f++) {
+          bases[keys[j].slice(0, i) + fam.charAt(f) + keys[j].slice(i + 1)] = true;
+        }
+      }
+    }
+    Object.keys(bases).forEach(function (b) {
+      for (t = 0; t < 6; t++) {
+        var w = placeTone(b, t);
+        if (w !== lower && out.indexOf(w) < 0 && isValidSyllable(w) && known(w)) out.push(w);
+      }
+    });
+    return out;
+  }
+
+  // Các tiếng hay bị viết nhầm với nhau: hỏi/ngã, s/x, ch/tr, d/gi/r, l/n, n/ng, c/t
+  var ONSET_SWAP = { s: ["x"], x: ["s"], ch: ["tr"], tr: ["ch"], d: ["gi", "r"], gi: ["d", "r"], r: ["d", "gi"], l: ["n"], n: ["l"] };
+  // Hư từ rất hay gặp: không đoán là viết nhầm
+  var COMMON = {};
+  ("và là của có không được cho với các những một đã sẽ đang thì mà này đó khi để từ trong ngoài trên dưới về theo như " +
+   "nếu vì do bị tại nên cũng rất chỉ còn đều lại ra vào đi đến hay hoặc nhưng thế ai gì nào sao bao cả mọi " +
+   "người năm ngày tháng số ông bà anh chị em tôi họ chúng ta mình bạn").split(" ").forEach(function (x) { if (x) COMMON[x] = true; });
+  function confusables(lower) {
+    var st = stripTone(lower), out = [];
+    function add(base, tone) { var w = placeTone(base, tone); if (w !== lower && out.indexOf(w) < 0 && isValidSyllable(w) && known(w)) out.push(w); }
+    var tones = [st.tone];
+    if (st.tone === 3) tones.push(4);
+    if (st.tone === 4) tones.push(3);
+    var parses = splitSyllable(st.base), p = parses[0];
+    tones.forEach(function (t) {
+      add(st.base, t);
+      if (!p) return;
+      (ONSET_SWAP[p.onset] || []).forEach(function (o) {
+        var rhyme = p.rhyme;
+        if (o === "gi" && rhyme.charAt(0) === "i") rhyme = rhyme.slice(1);
+        add(o + rhyme, t);
+      });
+      var r = p.rhyme, on = p.onset === "qu" ? "q" : p.onset;
+      if (/[^n]n$/.test(r) || r === "n") add(on + r + "g", t);
+      if (/ng$/.test(r)) add(on + r.slice(0, -1), t);
+      if (/[^c]c$/.test(r)) add(on + r.slice(0, -1) + "t", t);
+      if (/t$/.test(r)) add(on + r.slice(0, -1) + "c", t);
+    });
+    return out;
+  }
+
+  // ---------------------------------------------------------------
+  // 9. Kiểm tra cả đoạn văn
+  // ---------------------------------------------------------------
   function checkText(text, opts) {
     opts = opts || {};
     text = nfc(text);
+    var useDict = opts.useDict !== false && loadDict();
     var tokens = tokenize(text);
-    var issues = [], byKey = {}, cache = {};
+    var issues = [], byKey = {}, cache = {}, covered = {};
     var i, k;
 
-    // Cụm từ hay sai
+    // Cụm từ hay sai (chỉ xét cụm có tiếng đầu xuất hiện trong văn bản)
+    var present = {};
+    for (i = 0; i < tokens.length; i++) present[tokens[i].lower] = true;
     COMMON_ERRORS.forEach(function (ce) {
       var parts = ce[0].split(" ");
+      if (present[parts[0]] !== true) return;
       for (i = 0; i + parts.length <= tokens.length; i++) {
         var ok = true;
         for (k = 0; k < parts.length; k++) {
@@ -381,6 +484,7 @@
           if (t.lower !== parts[k] || (k > 0 && !/^\s+$/.test(t.sep))) { ok = false; break; }
         }
         if (!ok) continue;
+        for (k = 0; k < parts.length; k++) covered[i + k] = true;
         var key = "p:" + ce[0];
         if (!byKey[key]) {
           var last = tokens[i + parts.length - 1];
@@ -394,25 +498,134 @@
       }
     });
 
-    // Từng tiếng
+    // Từng tiếng: lỗi ghép vần + tiếng không có trong từ điển
+    var scores = {};   // điểm ngữ cảnh cộng dồn cho từng gợi ý, theo từng lỗi
     for (i = 0; i < tokens.length; i++) {
-      var tk = tokens[i], wkey = "w:" + tk.lower;
-      if (byKey[wkey]) { byKey[wkey].count++; continue; }
-      if (cache.hasOwnProperty(tk.word)) continue;
-      var r = checkWord(tk.word, opts);
-      if (!r) { cache[tk.word] = false; continue; }
-      byKey[wkey] = { kind: "word", word: tk.word, search: tk.lower, pos: tk.index, reason: r.reason,
-        suggestions: r.suggestions, confident: r.confident, code: r.code, count: 1 };
-      issues.push(byKey[wkey]);
+      if (covered[i]) continue;
+      var tk = tokens[i], wkey = "w:" + tk.lower, nb = neighbors(tokens, i);
+      var r;
+      if (byKey[wkey]) { byKey[wkey].count++; r = byKey[wkey]._raw; }
+      else {
+        if (cache.hasOwnProperty(tk.word)) continue;
+        r = checkWord(tk.word, opts);
+        if (!r && useDict) r = unknownWord(tk, nb, opts);
+        if (!r) { cache[tk.word] = false; continue; }
+        r._cands = [];
+        r.suggestions.forEach(function (s) { var l = s.toLowerCase(); if (r._cands.indexOf(l) < 0) r._cands.push(l); });
+        if (useDict && r.code !== "telex") {
+          diacriticVariants(tk.lower).forEach(function (v) { if (r._cands.indexOf(v) < 0) r._cands.push(v); });
+          editCandidates(tk.lower, stripTone(tk.lower)).forEach(function (v) { if (r._cands.indexOf(v) < 0) r._cands.push(v); });
+        }
+        byKey[wkey] = { kind: "word", word: tk.word, search: tk.lower, pos: tk.index, reason: r.reason,
+          suggestions: r.suggestions, confident: r.confident, code: r.code, count: 1, _raw: r };
+        issues.push(byKey[wkey]);
+        scores[wkey] = {};
+      }
+      if (useDict) {
+        r._cands.forEach(function (c) {
+          var cs = contextScore(c, nb);
+          var cur = scores[wkey][c] || { score: 0, phrase: null };
+          cur.score += cs.score;
+          if (cs.phrase && !cur.phrase) cur.phrase = cs.phrase;
+          scores[wkey][c] = cur;
+        });
+      }
     }
+
+    // Sắp xếp gợi ý theo ngữ cảnh
+    if (useDict) {
+      issues.forEach(function (is) {
+        if (is.kind !== "word") return;
+        var r = is._raw, sc = scores["w:" + is.search] || {};
+        var ranked = r._cands.filter(function (c) { return known(c) && (c.length > 1 || is.search.length <= 1); }).map(function (c, idx) {
+          var x = sc[c] || { score: 0 };
+          return { c: c, score: x.score, phrase: x.phrase, idx: idx };
+        });
+        ranked.sort(function (a, b) {
+          return b.score - a.score || (r.code === "unknown" ? (FREQ[b.c] || 0) - (FREQ[a.c] || 0) : 0) || a.idx - b.idx;
+        });
+        if (!ranked.length) return;
+        var top = ranked[0];
+        var withCtx = ranked.filter(function (x) { return x.score > 0; });
+        var list = withCtx.length ? withCtx : ranked;
+        is.suggestions = list.slice(0, 4).map(function (x) { return applyCase(is.word, x.c); });
+        if (top.score > 0) {
+          is.reason += ". Theo từ bên cạnh, nên là “" + top.phrase + "”";
+          is.confident = withCtx.length === 1 || withCtx[0].score > withCtx[1].score * 1.5;
+        } else if (r.code === "unknown") {
+          is.confident = false;
+        }
+      });
+    }
+
+    // Tiếng đúng chính tả nhưng có thể dùng nhầm (dựa vào từ bên cạnh)
+    if (useDict && opts.context !== false) {
+      for (i = 0; i < tokens.length; i++) {
+        if (covered[i]) continue;
+        var t0 = tokens[i];
+        if (byKey["w:" + t0.lower] || t0.word.charAt(0) !== t0.lower.charAt(0)) continue;
+        if (opts.userDict && opts.userDict[t0.lower]) continue;
+        if (!known(t0.lower) || COMMON[t0.lower]) continue;
+        var nb0 = neighbors(tokens, i);
+        if (!nb0.p1 && !nb0.n1) continue;
+        if (contextScore(t0.lower, nb0).score > 0) continue;
+        // Từ bên cạnh tự nó đã ghép thành từ với từ khác thì bỏ qua
+        if (nb0.p1 && i > 1 && nb0.p2 && isWord([nb0.p2, nb0.p1])) nb0 = { p1: null, p2: null, n1: nb0.n1, n2: nb0.n2 };
+        if (nb0.n1 && nb0.n2 && isWord([nb0.n1, nb0.n2])) nb0 = { p1: nb0.p1, p2: nb0.p2, n1: null, n2: null };
+        if (!nb0.p1 && !nb0.n1) continue;
+        var best = null;
+        confusables(t0.lower).forEach(function (v) {
+          var cs = contextScore(v, nb0);
+          if (cs.score >= 3 && (!best || cs.score > best.score)) best = { v: v, score: cs.score, phrase: cs.phrase, side: cs.side };
+        });
+        if (!best) continue;
+        var a = best.side < 0 ? i - 1 : i, b = best.side > 0 ? i + 1 : i;
+        if (best.side === 0) { a = i - 1; b = i + 1; }
+        var spanText = text.slice(tokens[a].index, tokens[b].index + tokens[b].word.length);
+        var fixed = "";
+        for (k = a; k <= b; k++) {
+          if (k > a) fixed += tokens[k].sep;
+          fixed += k === i ? applyCase(t0.word, best.v) : tokens[k].word;
+        }
+        var ckey = "c:" + spanText.toLowerCase();
+        if (byKey[ckey]) { byKey[ckey].count++; continue; }
+        byKey[ckey] = { kind: "phrase", word: spanText, search: spanText.toLowerCase(), pos: tokens[a].index,
+          reason: "Có thể viết nhầm: “" + best.phrase + "” mới là từ có trong từ điển. Kiểm tra lại theo nghĩa câu.",
+          suggestions: [fixed], replacement: fixed.toLowerCase(), confident: false, code: "context", count: 1 };
+        issues.push(byKey[ckey]);
+      }
+    }
+
+    issues.forEach(function (is) { delete is._raw; });
     issues.sort(function (a, b) { return a.pos - b.pos; });
     return issues;
+  }
+
+  // Tiếng ghép đúng luật nhưng không có trong từ điển (VD: "khong", "nguoi", "vịêc")
+  function unknownWord(tk, nb, opts) {
+    var w = tk.word, lower = tk.lower;
+    if (known(lower) || WHITELIST[lower] || (opts.userDict && opts.userDict[lower])) return null;
+    if (lower.length < 2) return null;
+    var hasVn = VN_SPECIAL.test(lower);
+    if (w.length >= 2 && w === w.toUpperCase() && !hasVn) return null;      // viết tắt
+    if (w.charAt(0) !== w.charAt(0).toLowerCase()) return null;              // tên riêng
+    var cands = diacriticVariants(lower);
+    var best = 0;
+    cands.forEach(function (c) { var s = contextScore(c, nb).score; if (s > best) best = s; });
+    if (!hasVn && best < 3) {
+      var nearVn = [nb.p1, nb.n1].some(function (x) { return x && VN_SPECIAL.test(x); });
+      if (!nearVn) return null;
+    }
+    if (!cands.length) return null;
+    cands.sort(function (a, b) { return (FREQ[b] || 0) - (FREQ[a] || 0); });
+    return { word: w, code: "unknown", reason: hasVn ? "Không có trong từ điển tiếng Việt" : "Thiếu dấu",
+      suggestions: cands.slice(0, 5).map(function (c) { return applyCase(w, c); }), confident: false };
   }
 
   var api = {
     checkText: checkText, checkWord: checkWord, isValidSyllable: isValidSyllable,
     placeTone: placeTone, stripTone: stripTone, telexDecode: telexDecode,
-    applyCase: applyCase, nfc: nfc, tokenize: tokenize,
+    applyCase: applyCase, nfc: nfc, tokenize: tokenize, loadDict: loadDict,
     LETTER_CLASS: LETTER_CLASS, COMMON_ERRORS: COMMON_ERRORS
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
