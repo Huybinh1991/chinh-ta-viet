@@ -57,6 +57,12 @@
     "- Không sửa văn phong khi câu đã đúng, không viết lại cả đoạn. Cách viết i/y (lý/lí) và vị trí dấu (hòa/hoà) đều được chấp nhận. " +
     "Không sửa tên riêng nếu cả văn bản chỉ có một cách viết.\n" +
     "- Không đánh giá hiệu lực của văn bản pháp luật được viện dẫn (đã có chức năng riêng).\n" +
+    "- Cách tính thời hạn: trong văn bản tố tụng hình sự (tạm giữ, tạm giam, điều tra, truy tố, xét xử, gia hạn...) áp dụng Điều 134 Bộ luật Tố tụng hình sự 2015: " +
+    "thời hạn tính bằng tháng thì 01 tháng là 30 ngày (KHÔNG tính theo tháng dương lịch); thời hạn tạm giữ, tạm giam hết vào ngày kết thúc ghi trong lệnh, quyết định. " +
+    "Văn bản thuộc lĩnh vực khác thì theo luật của lĩnh vực đó; không chắc thì chỉ đặt muc_do \"goi_y\". " +
+    "Chỉ báo sai thời hạn khi chênh từ 2 ngày trở lên; chênh 1 ngày (do cách đếm ngày đầu, ngày cuối) thì đặt \"goi_y\". " +
+    "Khi báo lỗi thời hạn phải ghi phép tính trong giai_thich (ví dụ: 2 tháng = 60 ngày, đối chiếu với số ngày trong BẢNG TÍNH NGÀY).\n" +
+    "- Nếu có khối BẢNG TÍNH NGÀY do máy tính sẵn thì mọi số ngày giữa hai mốc và thứ trong tuần phải lấy theo bảng đó, không tự tính lại.\n" +
     "- Chỉ báo điều có căn cứ trong văn bản. Nghi ngờ nhưng không chắc thì đặt muc_do \"goi_y\".\n" +
     "Cách làm: trước hết lập bảng kê thật ngắn (tối đa 20 dòng, chỉ ghi những gì cần đối chiếu) trong thẻ <bang_ke></bang_ke>: các tên người, cơ quan, thuật ngữ, chữ viết tắt và mọi cách viết của chúng; " +
     "các con số, ngày tháng quan trọng; cấu trúc đánh số; các dẫn chiếu nội bộ. Rồi đối chiếu và trả kết quả trong thẻ <ketqua> bằng JSON hợp lệ:\n" +
@@ -699,6 +705,42 @@
     return { paras: paras, numbered: out.join("\n") };
   }
 
+  // Tính sẵn số ngày giữa các mốc ngày tháng và thứ trong tuần (AI hay tính nhầm)
+  var THU = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function fmtDate(d) { return pad2(d.getUTCDate()) + "/" + pad2(d.getUTCMonth() + 1) + "/" + d.getUTCFullYear(); }
+  function findDates(t) {
+    var out = [], m, re1 = /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/gi, re2 = /(^|[^\d\/.\-])(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?![\d])/g;
+    function add(dd, mm, yy, at) {
+      dd = +dd; mm = +mm; yy = +yy;
+      if (yy < 1900 || yy > 2100 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return;
+      var d = new Date(Date.UTC(yy, mm - 1, dd));
+      if (d.getUTCDate() !== dd) return;
+      out.push({ d: d, at: at });
+    }
+    while ((m = re1.exec(t)) !== null) add(m[1], m[2], m[3], m.index);
+    while ((m = re2.exec(t)) !== null) add(m[2], m[3], m[4], m.index + m[1].length);
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out;
+  }
+  function dateFacts(paras) {
+    var lines = [], DAY = 86400000;
+    paras.forEach(function (p, i) {
+      var ds = findDates(p);
+      if (!ds.length) return;
+      var parts = ds.map(function (x) { return fmtDate(x.d) + " là " + THU[x.d.getUTCDay()]; });
+      var line = "[" + (i + 1) + "] " + parts.join("; ");
+      for (var k = 0; k + 1 < ds.length; k++) {
+        var a = ds[k].d, b = ds[k + 1].d, n = Math.round((b - a) / DAY);
+        if (n <= 0) continue;
+        line += ". Từ " + fmtDate(a) + " đến " + fmtDate(b) + ": cách " + n + " ngày (" + (n + 1) + " ngày nếu tính cả ngày đầu và ngày cuối)" +
+          (n >= 25 ? "; tương đương " + Math.round(n / 30 * 100) / 100 + " tháng nếu 1 tháng = 30 ngày" : "");
+      }
+      lines.push(line);
+    });
+    return lines.slice(0, 80).join("\n");
+  }
+
   // Chia văn bản dài thành các phần (theo đoạn) để soát câu chữ từng phần
   function partRanges(paras) {
     var ranges = [], start = 1, len = 0;
@@ -890,8 +932,10 @@
           render();
           var ranges = partRanges(np.paras), jobs = [];
           // 1 lượt đối chiếu tổng thể trên cả văn bản (mô hình đã chọn)
+          var facts = dateFacts(np.paras);
           jobs.push({ main: true, model: model, maxTokens: 12000, content: [
-            { type: "text", text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" },
+            { type: "text", text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" +
+              (facts ? "\n\nBẢNG TÍNH NGÀY (máy tính sẵn, chính xác; dùng để kiểm tra thời hạn và thứ trong tuần):\n" + facts : "") },
             { type: "text", text: "Lượt này CHỈ soát tầng B (lỗi tổng thể, đối chiếu giữa các phần). Lỗi tầng A đang được soát ở lượt khác, không báo lại." }] });
           // Các lượt soát câu chữ cho từng phần, chạy song song (mô hình nhanh)
           ranges.forEach(function (r, i) {
