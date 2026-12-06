@@ -15,7 +15,7 @@ Khung add-in chia làm 3 nhóm nút. Nút có nhãn **AI** cần API key (xem m�
 | Nút | Việc làm | Cần API key? |
 | --- | --- | --- |
 | 🤖 **AI rà soát toàn diện** | AI đọc cả văn bản, tìm lỗi chính tả, dùng từ, ngữ pháp, dấu câu. Tìm cả lỗi **giữa các phần**: tên người viết không thống nhất, số liệu và ngày tháng mâu thuẫn, đánh số mục sai, dẫn chiếu sai | Có |
-| ⚡ **Kiểm tra nhanh** | Bắt lỗi chính tả theo luật ghép vần, lỗi gõ Telex, các cụm từ hay viết sai (sử lý → xử lý, chia sẽ → chia sẻ…) | Không |
+| ⚡ **Kiểm tra nhanh** | Bắt lỗi chính tả, lỗi gõ phím và Telex, nhầm hỏi/ngã (đả → đã), nhầm s/x, ch/tr, d/gi/r, l/n theo từ ngữ nghiệp vụ (sác minh → xác minh, chích xuất → trích xuất, tạm dam → tạm giam), lặp từ (của của), lỗi dấu câu và khoảng trắng (nhận ,sau → nhận, sau). Soát cả dòng chữ IN HOA | Không |
 | ⚖️ **Căn cứ pháp lý** | Kiểm tra số hiệu, năm ban hành, hiệu lực của luật và nghị định được viện dẫn. AI tra cứu web để đối chiếu nội dung điều khoản | Phần AI cần |
 
 **Nhóm Nghiệp vụ & thể thức**
@@ -122,7 +122,7 @@ Các nút có nhãn **AI** cần **API key** của Claude. Khi chưa có key, c�
 ## 5. Cập nhật phiên bản
 
 - Add-in **tự cập nhật**. Bạn không cần cài lại, chỉ cần đóng khung add-in rồi mở lại.
-- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.1.1**. Di chuột vào đó để xem ngày cập nhật.
+- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.2.0**. Di chuột vào đó để xem ngày cập nhật.
 - Cách đánh số **1.x.y**: số **x** tăng khi có tính năng mới, số **y** tăng khi sửa lỗi nhỏ.
 - Nếu đổi giao diện mà Word vẫn hiện kiểu cũ: **đóng hẳn Word** rồi mở lại.
 

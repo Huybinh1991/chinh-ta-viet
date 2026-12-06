@@ -13,9 +13,9 @@
     dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
   var BILLING_URL = "https://platform.claude.com/settings/billing";
   var HELP_URL = "https://github.com/Huybinh1991/chinh-ta-viet#readme";
-  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow" };
-  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
-  var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
+  var COLORS = { word: "Yellow", phrase: "Yellow", dup: "Yellow", punct: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow" };
+  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", dup: "Lặp từ", punct: "Dấu câu", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
+  var GROUPS = { word: 0, phrase: 0, dup: 0, punct: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
   var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thời hạn tố tụng", 3: "Thể thức văn bản", 4: "Căn cứ pháp lý" };
   var MM = 2.8346, CM = 28.3465;
   var STATUS = {
@@ -709,11 +709,11 @@
       .then(function (res) {
         scope = res.scope;
         var found = VnChecker.checkText(res.text, { userDict: loadDict(), skipForeign: skipForeign() });
-        return replaceKinds(["word", "phrase"], found.map(function (f) {
+        return replaceKinds(["word", "phrase", "dup", "punct"], found.map(function (f) {
           return makeIssue(f.kind, {
             display: f.word, search: f.search, reason: f.reason, suggestions: f.suggestions,
             replacement: f.replacement, confident: f.confident, count: f.count, pos: f.pos,
-            matchCase: false, wholeWord: true
+            matchCase: f.matchCase === true, wholeWord: f.wholeWord !== false
           });
         }));
       })
@@ -1647,7 +1647,7 @@
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.1.2", VERSION_DATE = "06/12/2026";
+  var VERSION_NO = "1.2.0", VERSION_DATE = "06/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
