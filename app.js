@@ -12,7 +12,7 @@
   var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.reviewModel", legalModel: "vnspell.legalModel",
     dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
   var BILLING_URL = "https://platform.claude.com/settings/billing";
-  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "BrightGreen", legal: "Pink", legalai: "Pink", format: "Yellow" };
+  var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", legal: "Pink", legalai: "Pink", format: "Yellow" };
   var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
   var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, format: 2, legal: 3, legalai: 3 };
   var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thể thức văn bản", 3: "Căn cứ pháp lý" };
@@ -29,7 +29,7 @@
   var LEGAL_MAX_SENTENCES = 40;
 
   // Rà soát toàn diện bằng AI: gửi CẢ văn bản (các đoạn được đánh số) để AI đối chiếu giữa các phần
-  var REVIEW_FULL = 45000, REVIEW_PART = 12000;
+  var REVIEW_PART = 6000, REVIEW_PARALLEL = 4;
   var AI_TYPES = {
     chinh_ta: ["Chính tả", 0], dung_tu: ["Dùng từ", 0], ngu_phap: ["Ngữ pháp", 0], dau_cau: ["Dấu câu", 0],
     nhat_quan: ["Không thống nhất", 1], so_lieu: ["Số liệu, ngày tháng", 1], danh_so: ["Đánh số", 1],
@@ -58,7 +58,7 @@
     "Không sửa tên riêng nếu cả văn bản chỉ có một cách viết.\n" +
     "- Không đánh giá hiệu lực của văn bản pháp luật được viện dẫn (đã có chức năng riêng).\n" +
     "- Chỉ báo điều có căn cứ trong văn bản. Nghi ngờ nhưng không chắc thì đặt muc_do \"goi_y\".\n" +
-    "Cách làm: trước hết lập bảng kê ngắn gọn (tối đa 40 dòng) trong thẻ <bang_ke></bang_ke>: các tên người, cơ quan, thuật ngữ, chữ viết tắt và mọi cách viết của chúng; " +
+    "Cách làm: trước hết lập bảng kê thật ngắn (tối đa 20 dòng, chỉ ghi những gì cần đối chiếu) trong thẻ <bang_ke></bang_ke>: các tên người, cơ quan, thuật ngữ, chữ viết tắt và mọi cách viết của chúng; " +
     "các con số, ngày tháng quan trọng; cấu trúc đánh số; các dẫn chiếu nội bộ. Rồi đối chiếu và trả kết quả trong thẻ <ketqua> bằng JSON hợp lệ:\n" +
     "<ketqua>{\"tong_quan\":\"...\",\"loi\":[{\"doan\":12,\"loai\":\"nhat_quan\",\"muc_do\":\"loi\",\"sai\":\"...\",\"sua\":\"...\",\"giai_thich\":\"...\",\"lien_quan\":{\"doan\":3,\"trich\":\"...\"}}]}</ketqua>\n" +
     "- tong_quan: 2–4 câu nhận xét chung về văn bản, nêu vấn đề lớn nhất.\n" +
@@ -153,7 +153,7 @@
   function supports(set, ver) {
     try { return !!(window.Office && Office.context && Office.context.requirements.isSetSupported(set, ver)); } catch (e) { return false; }
   }
-  function needsMark(is) { return !!is.search && !(is.status === "dung"); }
+  function needsMark(is) { return !!is.search && !(is.status === "dung") && !/[\r\n\u000b\u0007]/.test(is.search); }
 
   function sequence(items, fn) {
     var p = P.resolve();
@@ -225,9 +225,17 @@
       });
     },
     highlight: function (issues) {
-      return this._each(issues.filter(needsMark), function (is, items) {
-        if (!isLegal(is)) is.count = items.length || is.count;
-        items.forEach(function (it) { it.font.highlightColor = COLORS[is.kind]; });
+      var self = this;
+      function paint(list) {
+        return self._each(list, function (is, items) {
+          if (!isLegal(is)) is.count = items.length || is.count;
+          items.forEach(function (it) { it.font.highlightColor = COLORS[is.kind]; });
+        });
+      }
+      var list = issues.filter(needsMark);
+      // Nếu Word từ chối cả nhóm (một chỗ tìm không hợp lệ) thì tô từng chỗ, bỏ qua chỗ lỗi
+      return paint(list).then(null, function () {
+        return sequence(list, function (is) { return paint([is]).then(null, function () { is.noMark = true; }); });
       });
     },
     clearHighlight: function (issues) {
@@ -482,6 +490,56 @@
     });
   }
 
+  // Gọi API kiểu "stream": nhận chữ dần dần để báo tiến độ ngay khi AI đang viết
+  function streamMessages(payload, key, timeoutMs, onText) {
+    return new P(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), seen = 0, buf = "", text = "", usage = {}, stop = "", failed = null;
+      xhr.open("POST", "https://api.anthropic.com/v1/messages", true);
+      xhr.setRequestHeader("content-type", "application/json");
+      xhr.setRequestHeader("x-api-key", key);
+      xhr.setRequestHeader("anthropic-version", "2023-06-01");
+      xhr.setRequestHeader("anthropic-dangerous-direct-browser-access", "true");
+      xhr.timeout = timeoutMs || 300000;
+      function pump() {
+        if (xhr.status && (xhr.status < 200 || xhr.status >= 300)) return;
+        buf += xhr.responseText.slice(seen);
+        seen = xhr.responseText.length;
+        var parts = buf.split(/\r?\n\r?\n/);
+        buf = parts.pop();
+        parts.forEach(function (ev) {
+          var data = "";
+          ev.split(/\r?\n/).forEach(function (line) { if (line.indexOf("data:") === 0) data += line.slice(5); });
+          if (!data) return;
+          var o = null;
+          try { o = JSON.parse(data); } catch (e) { return; }
+          if (o.type === "content_block_delta" && o.delta && o.delta.type === "text_delta") { text += o.delta.text; if (onText) onText(text); }
+          else if (o.type === "message_start" && o.message && o.message.usage) usage = o.message.usage;
+          else if (o.type === "message_delta") {
+            if (o.delta && o.delta.stop_reason) stop = o.delta.stop_reason;
+            if (o.usage) for (var k in o.usage) if (o.usage.hasOwnProperty(k)) usage[k] = o.usage[k];
+          } else if (o.type === "error") failed = (o.error && o.error.message) || "lỗi không rõ";
+        });
+      }
+      xhr.onprogress = pump;
+      xhr.onload = function () {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          var d = null;
+          try { d = JSON.parse(xhr.responseText); } catch (e) { /* không phải JSON */ }
+          return reject(new Error(apiError(xhr.status, d)));
+        }
+        pump();
+        buf += "\n\n"; pump();
+        addUsage(usage);
+        if (failed && !text) return reject(new Error("Claude báo lỗi: " + failed));
+        resolve({ text: text, stop: stop });
+      };
+      xhr.onerror = function () { reject(new Error("Không kết nối được tới Claude. Kiểm tra mạng Internet.")); };
+      xhr.ontimeout = function () { reject(new Error("Claude phản hồi quá lâu. Hãy thử lại hoặc bôi đen một phần văn bản để soát.")); };
+      payload.stream = true;
+      xhr.send(JSON.stringify(payload));
+    });
+  }
+
   // Gọi API; nếu Claude tạm dừng giữa chừng (pause_turn) thì gửi tiếp để nó làm xong. Trả về toàn bộ chữ.
   function callClaude(opts) {
     var messages = [{ role: "user", content: opts.user }];
@@ -647,7 +705,8 @@
     if (para && para.indexOf(s) >= 0) return s;
     if (full.indexOf(s) >= 0) return s;
     var re = flexRe(s), m = (para && re.exec(para)) || re.exec(full);
-    return m ? m[0] : null;
+    if (!m || /[\r\n\u000b\u0007]/.test(m[0])) return null;   // không lấy chỗ vắt qua 2 đoạn
+    return m[0];
   }
 
   // Đọc kết quả; nếu câu trả lời bị cắt giữa chừng thì vẫn cố lấy các lỗi đã viết xong
@@ -678,7 +737,7 @@
     var sai = trim(VnChecker.nfc(x.sai || "")), sua = trim(VnChecker.nfc(x.sua || ""));
     var n = parseInt(x.doan, 10) || 0, para = ctx.paras[n - 1] || "";
     var found = locate(sai, para, ctx.text);
-    if (found && found.length > 250) found = null;
+    if (found && (found.length > 250 || /[\r\n\u000b\u0007]/.test(found))) found = null;
     if (!found && !whole) return null; // lỗi câu chữ mà không tìm thấy chỗ thì bỏ (tránh AI đoán sai)
     if (!found && !trim(x.giai_thich || "")) return null;
     var sev = SEVERITY[x.muc_do] ? x.muc_do : "nen_sua";
@@ -711,14 +770,93 @@
     setStatus(msg, found.length ? "" : "ok");
   }
 
+  // Chạy nhiều việc cùng lúc (tối đa n việc)
+  function pool(items, n, fn) {
+    return new P(function (resolve) {
+      var next = 0, running = 0, finished = 0;
+      if (!items.length) return resolve();
+      function launch() {
+        while (running < n && next < items.length) {
+          (function (idx) {
+            running++;
+            P.resolve().then(function () { return fn(items[idx], idx); }).then(null, function () {}).then(function () {
+              running--; finished++;
+              if (finished === items.length) resolve(); else launch();
+            });
+          })(next++);
+        }
+      }
+      launch();
+    });
+  }
+
+  function countFound(text) {
+    var m = text.match(/"giai_thich"/g);
+    return m ? m.length : 0;
+  }
+
   function runAI() {
     if (state.busy) return;
     var key = requireKey();
     if (!key) return;
     var model = store(KEYS.model) || "claude-sonnet-5-5";
+    // Lỗi câu chữ dùng mô hình nhanh; lỗi tổng thể dùng mô hình đã chọn
+    var fastModel = model === "claude-opus-5-5" ? "claude-sonnet-5-5" : "claude-haiku-5-5";
     setBusy(true);
     setStatus("Đang lấy văn bản…");
     var scope, ctx, found = [], seen = {}, overview = "", failed = 0, done = 0, lastErr = null;
+    var prog = { partsDone: 0, parts: 0, whole: "đang đọc", wholeN: 0, t0: new Date().getTime() };
+    var queue = P.resolve();
+
+    function showProgress() {
+      var sec = Math.round((new Date().getTime() - prog.t0) / 1000);
+      setStatus("AI đang rà soát (" + sec + " giây)… Câu chữ: xong " + prog.partsDone + "/" + prog.parts + " phần. " +
+        "Tổng thể: " + prog.whole + (prog.wholeN ? " — đã thấy " + prog.wholeN + " vấn đề" : "") + ". " +
+        "Lỗi tìm được sẽ hiện dần bên dưới.");
+    }
+    function addResults(obj, main) {
+      if (main && obj.tong_quan) { overview = trim(String(obj.tong_quan)); state.overview = overview; }
+      var fresh = [];
+      (obj.loi || []).forEach(function (x) {
+        var is = x && typeof x === "object" ? aiIssue(x, ctx) : null;
+        if (!is) return;
+        var k = is.kind + "|" + (is.search || is.display) + "|" + is.reason.slice(0, 40);
+        var k2 = "s|" + (is.search || "");
+        if (seen[k] || (is.search && seen[k2])) return;
+        seen[k] = true;
+        if (is.search) seen[k2] = true;
+        found.push(is);
+        fresh.push(is);
+      });
+      if (!fresh.length && !main) return;
+      // Đánh dấu vào văn bản lần lượt (không chồng lệnh lên Word)
+      queue = queue.then(function () {
+        state.issues = state.issues.concat(fresh);
+        return state.adapter.highlight(fresh).then(null, function () {});
+      }).then(function () { render(); });
+    }
+    function runJob(job) {
+      return streamMessages({ model: job.model, max_tokens: job.maxTokens, system: REVIEW_PROMPT,
+        messages: [{ role: "user", content: job.content }] }, key, 300000, function (text) {
+        if (job.main) {
+          prog.whole = text.indexOf("<ketqua>") >= 0 ? "đang viết kết quả" : "đang lập bảng đối chiếu";
+          prog.wholeN = countFound(text);
+          showProgress();
+        }
+      }).then(function (res) {
+        var obj = parseReview(res.text);
+        if (job.main) prog.whole = "xong"; else prog.partsDone++;
+        showProgress();
+        if (!obj) { failed++; return; }
+        done++;
+        if (obj.partial || res.stop === "max_tokens") failed++;
+        addResults(obj, job.main);
+      }, function (e) {
+        failed++; lastErr = e;
+        if (job.main) prog.whole = "lỗi"; else prog.partsDone++;
+        showProgress();
+      });
+    }
 
     state.adapter.getText()
       .then(function (res) {
@@ -727,51 +865,38 @@
         var np = numberParas(text);
         if (!np.paras.length) throw new Error("Văn bản đang trống.");
         ctx = { text: text, paras: np.paras };
-        // Khối văn bản đặt trước và được lưu đệm (cache) để các lượt sau đọc lại rẻ và nhanh
-        var docBlock = { type: "text", cache_control: { type: "ephemeral" },
-          text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" };
-        var jobs;
-        if (np.numbered.length <= REVIEW_FULL) {
-          jobs = [{ label: "AI đang đọc và đối chiếu toàn bộ văn bản", ask: "Hãy rà soát cả tầng A và tầng B cho toàn bộ văn bản.", main: true }];
-        } else {
-          jobs = [{ label: "AI đang đối chiếu tổng thể cả văn bản", main: true,
-            ask: "Văn bản dài nên được soát làm nhiều lượt. Lượt này CHỈ soát tầng B (lỗi tổng thể) cho toàn văn bản; không báo lỗi tầng A." }];
-          var ranges = partRanges(np.paras);
+        state.overview = "";
+        return replaceKinds(["ai", "aiwhole"], []).then(function () {
+          render();
+          var ranges = partRanges(np.paras), jobs = [];
+          // 1 lượt đối chiếu tổng thể trên cả văn bản (mô hình đã chọn)
+          jobs.push({ main: true, model: model, maxTokens: 12000, content: [
+            { type: "text", text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" },
+            { type: "text", text: "Lượt này CHỈ soát tầng B (lỗi tổng thể, đối chiếu giữa các phần). Lỗi tầng A đang được soát ở lượt khác, không báo lại." }] });
+          // Các lượt soát câu chữ cho từng phần, chạy song song (mô hình nhanh)
           ranges.forEach(function (r, i) {
-            jobs.push({ label: "AI đang soát câu chữ phần " + (i + 1) + "/" + ranges.length,
-              ask: "Lượt này CHỈ soát tầng A (lỗi trong câu) trong các đoạn từ [" + r[0] + "] đến [" + r[1] + "]. " +
-                "Tầng B đã được soát ở lượt khác. Không cần lập bảng kê; để tong_quan là \"\"." });
+            var part = np.numbered.split("\n").slice(r[0] - 1, r[1]).join("\n");
+            jobs.push({ main: false, model: fastModel, maxTokens: 8000, content: [
+              { type: "text", text: "PHẦN " + (i + 1) + "/" + ranges.length + " CỦA VĂN BẢN (đoạn [" + r[0] + "] đến [" + r[1] + "]):\n<<<\n" + part + "\n>>>" },
+              { type: "text", text: "Lượt này CHỈ soát tầng A (lỗi trong câu) trong phần trên. Tầng B được soát ở lượt khác. " +
+                "Không cần lập bảng kê; để tong_quan là \"\"." }] });
           });
-        }
-        return sequence(jobs, function (job, i) {
-          setStatus(job.label + (jobs.length > 1 ? " (lượt " + (i + 1) + "/" + jobs.length + ")" : "") +
-            "… Việc này thường mất 1–3 phút, bạn cứ để khung này mở.");
-          return callClaude({ key: key, model: model, system: REVIEW_PROMPT, maxTokens: 16000, timeout: 300000,
-            user: [docBlock, { type: "text", text: job.ask }] })
-            .then(function (out) {
-              var obj = parseReview(out);
-              if (!obj) { failed++; return; }
-              done++;
-              if (obj.partial) failed++;
-              if (job.main && obj.tong_quan) overview = trim(String(obj.tong_quan));
-              (obj.loi || []).forEach(function (x) {
-                var is = x && typeof x === "object" ? aiIssue(x, ctx) : null;
-                if (!is) return;
-                var k = is.kind + "|" + (is.search || is.display) + "|" + is.reason.slice(0, 40);
-                if (seen[k]) return;
-                seen[k] = true;
-                found.push(is);
-              });
-            }, function (e) { failed++; lastErr = e; });
+          prog.parts = ranges.length;
+          showProgress();
+          var timer = setInterval(showProgress, 1000);
+          return pool(jobs, REVIEW_PARALLEL, runJob).then(function () { clearInterval(timer); return queue; },
+            function (e) { clearInterval(timer); throw e; });
         });
       })
       .then(function () {
         if (!done && lastErr) throw lastErr;
         if (!done) throw new Error("AI trả lời không đúng định dạng. Hãy thử lại.");
         state.overview = overview;
-        return replaceKinds(["ai", "aiwhole"], found);
-      })
-      .then(function () { render(); reviewSummary(scope, found, failed); }, function (e) { setStatus(errText(e), "err"); })
+        render();
+        var sec = Math.round((new Date().getTime() - prog.t0) / 1000);
+        reviewSummary(scope, found, failed);
+        $("status").textContent += " (mất " + sec + " giây)";
+      }, function (e) { render(); setStatus(errText(e), "err"); })
       .then(function () { setBusy(false); });
   }
 
