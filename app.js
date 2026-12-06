@@ -12,6 +12,7 @@
   var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.reviewModel", legalModel: "vnspell.legalModel",
     dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
   var BILLING_URL = "https://platform.claude.com/settings/billing";
+  var HELP_URL = "https://github.com/Huybinh1991/chinh-ta-viet#readme";
   var COLORS = { word: "Yellow", phrase: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow" };
   var TAGS = { word: "Chính tả", phrase: "Từ hay sai", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
   var GROUPS = { word: 0, phrase: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
@@ -1630,6 +1631,7 @@
     $("btnQaCopy").onclick = copyQa;
     $("btnQaClose").onclick = function () { $("qa").style.display = "none"; };
     $("btnTopup").onclick = openBilling;
+    if ($("btnHelp")) $("btnHelp").onclick = function () { openLink(HELP_URL); };
     var qs = $("quickAsk") ? $("quickAsk").getElementsByTagName("button") : [];
     for (var i = 0; i < qs.length; i++) qs[i].onclick = function () {
       if (state.busy) return;
@@ -1645,7 +1647,7 @@
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.1.1", VERSION_DATE = "06/12/2026";
+  var VERSION_NO = "1.1.2", VERSION_DATE = "06/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
