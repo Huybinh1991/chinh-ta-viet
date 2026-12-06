@@ -180,6 +180,19 @@
     a = VnChecker.nfc(a); b = VnChecker.nfc(b);
     return matchCase ? a === b : a.toLowerCase() === b.toLowerCase();
   }
+  // Văn bản gõ bằng bảng mã "Unicode tổ hợp" (dấu tách rời): thử tìm thêm dạng tách dấu
+  function altText(s) { var d = s && s.normalize ? s.normalize("NFD") : s; return d && d !== s ? d : null; }
+  function searchItems(ctx, issue) {
+    var r = ctx.document.body.search(escapeSearch(issue.search), searchOptions(issue));
+    r.load("text");
+    return ctx.sync().then(function () {
+      var alt = altText(issue.search);
+      if (r.items.length || !alt) return r.items;
+      var r2 = ctx.document.body.search(escapeSearch(alt), searchOptions(issue));
+      r2.load("text");
+      return ctx.sync().then(function () { return r2.items; });
+    });
+  }
   function noSearch() { return P.reject(new Error("Không xác định được vị trí trích dẫn trong văn bản.")); }
 
   var WordDoc = {
@@ -219,8 +232,20 @@
           found.push({ is: is, r: r });
         });
         return ctx.sync().then(function () {
-          found.forEach(function (f) { apply(f.is, f.r.items); });
-          return ctx.sync();
+          var again = [];
+          found.forEach(function (f) {
+            var alt = altText(f.is.search);
+            if (!f.r.items.length && alt) {
+              var r2 = body.search(escapeSearch(alt), searchOptions(f.is));
+              r2.load("text");
+              again.push({ is: f.is, r: r2 });
+            } else apply(f.is, f.r.items);
+          });
+          if (!again.length) return ctx.sync();
+          return ctx.sync().then(function () {
+            again.forEach(function (f) { apply(f.is, f.r.items); });
+            return ctx.sync();
+          });
         });
       });
     },
@@ -246,11 +271,9 @@
     replace: function (issue, replacement) {
       if (!issue.search) return noSearch();
       return Word.run(function (ctx) {
-        var r = ctx.document.body.search(escapeSearch(issue.search), searchOptions(issue));
-        r.load("text");
-        return ctx.sync().then(function () {
+        return searchItems(ctx, issue).then(function (items) {
           var n = 0;
-          r.items.forEach(function (it) {
+          items.forEach(function (it) {
             if (!sameText(it.text, issue.search, issue.matchCase)) return;
             var text = issue.matchCase ? replacement : VnChecker.applyCase(VnChecker.nfc(it.text), replacement.toLowerCase());
             var nr = it.insertText(text, "Replace");
@@ -264,25 +287,21 @@
     select: function (issue) {
       if (!issue.search) return noSearch();
       return Word.run(function (ctx) {
-        var r = ctx.document.body.search(escapeSearch(issue.search), searchOptions(issue));
-        r.load("text");
-        return ctx.sync().then(function () {
-          if (!r.items.length) return 0;
-          issue.cursor = (issue.cursor || 0) % r.items.length;
-          r.items[issue.cursor].select();
+        return searchItems(ctx, issue).then(function (items) {
+          if (!items.length) return 0;
+          issue.cursor = (issue.cursor || 0) % items.length;
+          items[issue.cursor].select();
           issue.cursor++;
-          return ctx.sync().then(function () { return r.items.length; });
+          return ctx.sync().then(function () { return items.length; });
         });
       });
     },
     comment: function (issue, text) {
       if (!issue.search) return noSearch();
       return Word.run(function (ctx) {
-        var r = ctx.document.body.search(escapeSearch(issue.search), searchOptions(issue));
-        r.load("text");
-        return ctx.sync().then(function () {
-          if (!r.items.length) return 0;
-          r.items[0].insertComment(text);
+        return searchItems(ctx, issue).then(function (items) {
+          if (!items.length) return 0;
+          items[0].insertComment(text);
           return ctx.sync().then(function () { return 1; });
         });
       });
@@ -809,8 +828,9 @@
     var queue = P.resolve();
 
     function showProgress() {
-      var sec = Math.round((new Date().getTime() - prog.t0) / 1000);
-      setStatus("AI đang rà soát (" + sec + " giây)… Câu chữ: xong " + prog.partsDone + "/" + prog.parts + " phần. " +
+      var now = new Date().getTime(), sec = Math.round((now - prog.t0) / 1000);
+      var note = state.note && now - state.note.t < 5000 ? state.note.msg + "\n" : "";
+      setStatus(note + "AI đang rà soát (" + sec + " giây)… Câu chữ: xong " + prog.partsDone + "/" + prog.parts + " phần. " +
         "Tổng thể: " + prog.whole + (prog.wholeN ? " — đã thấy " + prog.wholeN + " vấn đề" : "") + ". " +
         "Lỗi tìm được sẽ hiện dần bên dưới.");
     }
@@ -1179,33 +1199,51 @@
   // ------------------------------------------------------------------
   // Các thao tác trên từng mục
   // ------------------------------------------------------------------
+  // Sửa được cả khi AI vẫn đang rà soát phần còn lại
+  function beginFix() {
+    if (state.fixing) return false;
+    state.fixing = true;
+    state.fixOwnBusy = !state.busy;
+    if (state.fixOwnBusy) setBusy(true);
+    return true;
+  }
+  function endFix() {
+    state.fixing = false;
+    if (state.fixOwnBusy) setBusy(false);
+  }
+  function tell(msg, kind) {
+    state.note = { msg: msg, t: new Date().getTime() };
+    setStatus(msg, kind);
+  }
+
   function fixIssue(is, replacement) {
-    if (state.busy) return;
-    setBusy(true);
+    if (!beginFix()) return;
     state.adapter.replace(is, replacement)
       .then(function (n) {
-        is.done = true;
-        render();
-        if (n) setStatus("Đã sửa " + n + " chỗ: \"" + is.display + "\" → \"" + replacement + "\".", "ok");
-        else setStatus("Không còn thấy \"" + is.display + "\" trong văn bản (có thể đã được sửa).", "");
-      }, function (e) { setStatus("Không sửa được: " + errText(e), "err"); })
-      .then(function () { setBusy(false); });
+        if (n) {
+          is.done = true;
+          render();
+          tell("Đã sửa " + n + " chỗ: \"" + is.display + "\" → \"" + replacement + "\".", "ok");
+        } else {
+          tell("Không tìm thấy \"" + is.display + "\" trong văn bản — có thể chỗ này đã được sửa tay. Bấm \"Tìm\" để kiểm tra hoặc \"Bỏ qua\".", "err");
+        }
+      }, function (e) { tell("Không sửa được: " + errText(e), "err"); })
+      .then(endFix, endFix);
   }
 
   function fixAll() {
-    if (state.busy) return;
     var targets = openIssues().filter(function (i) { return !isLegal(i) && i.confident && i.suggestions.length; });
-    if (!targets.length) { setStatus("Không có lỗi nào chắc chắn để sửa tự động. Hãy chọn gợi ý cho từng lỗi.", ""); return; }
-    setBusy(true);
+    if (!targets.length) { tell("Không có lỗi nào chắc chắn để sửa tự động. Hãy chọn gợi ý cho từng lỗi.", ""); return; }
+    if (!beginFix()) return;
     var total = 0;
     sequence(targets, function (is) {
       var rep = is.kind === "word" ? is.suggestions[0].toLowerCase() : (is.replacement || is.suggestions[0]);
-      return state.adapter.replace(is, rep).then(function (n) { total += n; is.done = true; });
+      return state.adapter.replace(is, rep).then(function (n) { total += n; if (n) is.done = true; });
     }).then(function () {
       render();
-      setStatus("Đã sửa " + total + " chỗ. Các lỗi còn lại cần bạn tự chọn cách sửa.", "ok");
-    }, function (e) { render(); setStatus("Có lỗi khi sửa: " + errText(e), "err"); })
-      .then(function () { setBusy(false); });
+      tell("Đã sửa " + total + " chỗ. Các lỗi còn lại cần bạn tự chọn cách sửa.", "ok");
+    }, function (e) { render(); tell("Có lỗi khi sửa: " + errText(e), "err"); })
+      .then(endFix, endFix);
   }
 
   function selectIssue(is) {
