@@ -40,6 +40,18 @@
   var TYPE_SET = {};
   DOC_TYPES.forEach(function (t) { TYPE_SET[t] = true; });
 
+  // Lấy phần cuối dòng khoảng n ký tự nhưng không cắt giữa chữ ("…Điều 173 Bộ luật…" chứ không phải "ều 173…")
+  function tailWords(line, n) {
+    var start = Math.max(0, line.length - n);
+    while (start > 0 && !/\s/.test(line.charAt(start - 1))) start--;
+    return line.slice(start);
+  }
+  // Bỏ dấu tiếng Việt để so khớp gần đúng
+  function noMarks(t) {
+    var s = String(t || "").toLowerCase().replace(/đ/g, "d").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+    if (typeof s.normalize === "function") return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return s;
+  }
   var RE = {
     quocHieu: /^CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM$/,
     tieuNgu: /^độc\s*lập\s*[-–—]?\s*tự\s*do\s*[-–—]?\s*hạnh\s*phúc$/i,
@@ -224,6 +236,12 @@
     // Quốc hiệu
     var qhFound = false;
     for (i = 0; i < Math.min(texts.length, 20); i++) {
+      if (!/^cộng hòa xã hội chủ nghĩa việt nam$/i.test(normUpper(texts[i]).toLowerCase()) &&
+          noMarks(texts[i]) === "cong hoa xa hoi chu nghia viet nam") {
+        qhFound = true;   // viết sai dấu: "CHỦ NGHỈA"
+        add("sai", i, raw[i].trim(), "Quốc hiệu viết sai chính tả. Đúng là: CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM.", ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"]);
+        continue;
+      }
       if (/^cộng hòa xã hội chủ nghĩa việt nam$/i.test(normUpper(texts[i]).toLowerCase())) {
         qhFound = true;
         if (!RE.quocHieu.test(clean(texts[i]))) {
@@ -305,7 +323,7 @@
         var want = k === g.length - 1 ? "." : ";";
         var last = line.charAt(line.length - 1);
         if (last === want) return;
-        var tail = line.slice(-Math.min(40, line.length));
+        var tail = tailWords(line, 40);
         var fixedTail = /[.;,:]$/.test(tail) ? tail.slice(0, -1) + want : tail + want;
         add("sai", idx, tail, want === ";" ? "Cuối mỗi căn cứ phải có dấu chấm phẩy (;)." : "Căn cứ cuối cùng kết thúc bằng dấu chấm (.).", [fixedTail]);
       });
@@ -324,7 +342,7 @@
         items.forEach(function (idx, k) {
           var ln = raw[idx].replace(/\s+$/, ""), want = k === items.length - 1 ? "." : ";";
           if (ln.charAt(ln.length - 1) !== want) {
-            var tl = ln.slice(-Math.min(30, ln.length));
+            var tl = tailWords(ln, 30);
             add("canh_bao", idx, tl, want === ";" ? "Mỗi nơi nhận kết thúc bằng dấu chấm phẩy (;)." : "Dòng cuối của Nơi nhận kết thúc bằng dấu chấm (.).",
               [/[.;,:]$/.test(tl) ? tl.slice(0, -1) + want : tl + want]);
           }

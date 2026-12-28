@@ -1647,7 +1647,7 @@
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.2.0", VERSION_DATE = "06/12/2026";
+  var VERSION_NO = "1.2.1", VERSION_DATE = "28/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");
