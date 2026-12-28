@@ -1,0 +1,20 @@
+# Tự chạy các bài kiểm tra trong thư mục tests mỗi khi có pull request hoặc khi nhánh main thay đổi
+name: Kiểm tra tự động
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-tra:
+    name: Chạy bài kiểm tra
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --version
+      - run: node --test
