@@ -33,6 +33,12 @@ Khung add-in chia làm 3 nhóm nút. Nút có nhãn **AI** cần API key (xem m�
 | 📝 **Tóm tắt văn bản** | Tóm tắt nội dung chính, lập bảng nhiệm vụ (ai làm gì, hạn khi nào), liệt kê các mốc thời gian | Có |
 | Ô **Hỏi bất cứ điều gì…** | Gõ câu hỏi về văn bản rồi bấm ➤. Có sẵn 3 câu hỏi mẫu: *Giao việc cho ai?*, *Các mốc thời hạn?*, *Ai ký, gửi đâu?* | Có |
 
+**Nhóm Dạy AI ghi nhớ**
+
+| Ô | Việc làm | Cần API key? |
+| --- | --- | --- |
+| 🧠 Ô **Gõ chức vụ, cấp bậc, họ tên đúng…** | Dạy một lần, add-in nhớ và tự nhắc khi văn bản viết khác đi. Cách dùng xem mục 3 | Không |
+
 ---
 
 ## 2. Cài đặt
@@ -109,6 +115,39 @@ Dùng khi máy không cho chạy file .exe.
 - **Sửa tất cả lỗi chắc chắn**: tự sửa các lỗi chính tả chỉ có một cách sửa.
 - **Xóa tô màu**: bỏ màu đánh dấu. **Nên bấm trước khi in hoặc gửi văn bản.**
 
+**Dạy AI ghi nhớ**
+
+1. Gõ điều đúng vào ô **Dạy AI ghi nhớ**, ví dụ `Phó Thủ trưởng Cơ quan Cảnh sát điều tra Đại tá Nguyễn Văn A`, rồi bấm **Dạy**. Mỗi lần dạy một người.
+2. Đọc dòng thông báo **Đã nhớ** để xem add-in tách họ tên, cấp bậc, chức vụ có đúng không. Chưa đúng thì bấm **Xóa** rồi gõ lại.
+3. Từ đó, khi văn bản ghi sai cấp bậc, chức vụ hoặc sai dấu họ tên của người này, add-in **tự hiện thẻ nhắc**, không cần bấm nút nào (khung add-in phải đang mở). Bấm ô gợi ý để sửa.
+4. Người đó lên cấp hoặc đổi chức vụ: dạy lại câu mới, điều cũ tự được thay.
+
+- Có thể dạy cụm từ không có tên người, ví dụ `Công an phường Xuân Hòa`: add-in nhắc khi viết sai dấu.
+- Hai người khác nhau có tên gần giống nhau thì add-in có thể nhắc nhầm. Bấm **Bỏ qua**, hoặc dạy cả hai người.
+- Khi bấm nút AI (kể cả hỏi đáp), các điều đã dạy được **gửi kèm văn bản** cho Claude.
+
+**Lưu điều đã dạy lên GitHub** (không bắt buộc, làm một lần khoảng 3 phút)
+
+Người cài add-in **không cần** mã GitHub để dùng. Chưa kết nối thì điều đã dạy nằm trên máy đó. Kết nối rồi thì đổi máy vẫn còn, và nhiều máy cùng dùng chung một kho.
+
+1. Trong khung add-in, bấm **Lưu lên GitHub** dưới ô Dạy AI ghi nhớ. Phần Cài đặt mở ra.
+2. Bấm **Tạo kho riêng tư**, giữ mục **Private**, bấm **Create repository**. Add-in không lưu vào kho công khai, vì ở đó ai cũng đọc được họ tên và chức vụ.
+3. Bấm **Tạo mã truy cập**. Ở mục **Repository access** chọn **Only select repositories** và chọn kho vừa tạo. Bấm **Generate token**, rồi chép mã bắt đầu bằng `github_pat_`.
+4. Dán mã vào ô **Mã truy cập GitHub**, kiểm tra ô **Tên kho**, bấm **Lưu cài đặt**. Hiện dòng **✓ Đã khớp với GitHub** là xong.
+
+**Cho người khác dùng chung điều đã dạy**
+
+Chỉ người được bạn cấp mã mới xem được. Họ không cần tài khoản GitHub.
+
+1. Vào **Cài đặt**, bấm **Tạo mã chỉ xem**. Đặt **Token name** theo tên người nhận, mỗi người một mã.
+2. Ở mục **Repository access** chọn **Only select repositories** và chọn kho ghi nhớ. Bấm **Generate token**, chép mã.
+3. Gửi mã và tên kho cho người đó. Họ mở **Cài đặt**, dán mã vào ô **Mã truy cập GitHub**, kiểm tra **Tên kho**, bấm **Lưu cài đặt**.
+4. Muốn thôi chia sẻ: vào **github.com/settings/personal-access-tokens**, bấm vào mã của người đó và chọn **Delete**. Máy họ không nhận thêm điều mới, nhưng những điều đã nhận trước đó vẫn còn trên máy họ.
+
+Người dùng mã chỉ xem vẫn tự dạy thêm được, nhưng điều đó chỉ nằm trên máy họ.
+
+Mã có hạn 366 ngày. Khi hết hạn, add-in vẫn nhắc bằng bản trên máy và báo cần tạo mã mới. Mã tạo ở bước 3 của phần lập kho **sửa được kho**, nên không gửi cho ai. Khi chia sẻ, chỉ gửi mã tạo bằng nút **Tạo mã chỉ xem**.
+
 **Mẹo**
 
 - **Lưu văn bản trước khi bấm Tự chỉnh thể thức.** Nếu không vừa ý, bấm **Ctrl + Z** để hoàn tác.
@@ -140,7 +179,7 @@ Các nút có nhãn **AI** cần **API key** của Claude. Khi chưa có key, c�
 - **Máy đã cài từ khi add-in còn tên "Chính Tả Việt":** tải file `manifest.xml` mới (mục 2, Bước 1), chép đè vào thư mục `C:\AddinWord`, rồi đóng hẳn Word và mở lại. Tên trên ruy-băng sẽ đổi thành "Rà Soát Văn Bản". Các nút và cài đặt bên trong khung giữ nguyên.
 
 - Add-in **tự cập nhật**. Bạn không cần cài lại, chỉ cần đóng khung add-in rồi mở lại.
-- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.3.0**. Di chuột vào đó để xem ngày cập nhật.
+- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.4.0**. Di chuột vào đó để xem ngày cập nhật.
 - Cách đánh số **1.x.y**: số **x** tăng khi có tính năng mới, số **y** tăng khi sửa lỗi nhỏ.
 - Nếu đổi giao diện mà Word vẫn hiện kiểu cũ: **đóng hẳn Word** rồi mở lại.
 - **Bản offline** (tab **Chính Tả Việt**) không tự cập nhật. Khi máy có mạng và đã có bản mới, cuối thông báo kết quả kiểm tra sẽ hiện dòng **"ĐÃ CÓ PHIÊN BẢN MỚI"**. Khi đó tải bộ cài mới (mục 2, Cách nhanh), đóng Word rồi chạy lại. Không cần gỡ bản cũ. Bấm **Hướng dẫn** trong tab Chính Tả Việt để xem số phiên bản đang dùng.

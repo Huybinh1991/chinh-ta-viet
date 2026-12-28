@@ -3,6 +3,7 @@
  *   - Kiểm tra chính tả nhanh (luật chính tả, offline)
  *   - Kiểm tra chính tả bằng AI (Claude API)
  *   - Rà soát căn cứ pháp lý (kiểm tra hình thức offline + AI tra cứu web)
+ *   - Dạy AI ghi nhớ: lưu điều người dùng dạy, tự nhắc khi văn bản viết khác (memory-checker.js)
  * Viết bằng JavaScript ES5 để chạy được trên cả Word 2016/2019 và Microsoft 365.
  */
 (function () {
@@ -10,13 +11,13 @@
 
   var P = window.Promise || (window.OfficeExtension && window.OfficeExtension.Promise);
   var KEYS = { apiKey: "vnspell.apiKey", model: "vnspell.reviewModel", legalModel: "vnspell.legalModel",
-    dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage" };
+    dict: "vnspell.userDict", skip: "vnspell.skipForeign", format: "vnspell.format", usage: "vnspell.usage", memory: "vnspell.memory", memoryOps: "vnspell.memoryOps", ghRepo: "vnspell.ghRepo", ghToken: "vnspell.ghToken" };
   var BILLING_URL = "https://platform.claude.com/settings/billing";
   var HELP_URL = "https://github.com/Huybinh1991/chinh-ta-viet#readme";
-  var COLORS = { word: "Yellow", phrase: "Yellow", dup: "Yellow", punct: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow" };
-  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", dup: "Lặp từ", punct: "Dấu câu", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức" };
-  var GROUPS = { word: 0, phrase: 0, dup: 0, punct: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
-  var GROUP_TITLES = { 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thời hạn tố tụng", 3: "Thể thức văn bản", 4: "Căn cứ pháp lý" };
+  var COLORS = { word: "Yellow", phrase: "Yellow", dup: "Yellow", punct: "Yellow", ai: "Turquoise", aiwhole: "#00FF00", deadline: "#FFC000", legal: "Pink", legalai: "Pink", format: "Yellow", memory: "Yellow" };
+  var TAGS = { word: "Chính tả", phrase: "Từ hay sai", dup: "Lặp từ", punct: "Dấu câu", ai: "AI", aiwhole: "AI tổng thể", deadline: "Thời hạn tố tụng", legal: "Kiểm tra hình thức", legalai: "AI tra cứu", format: "Thể thức", memory: "Đã dạy" };
+  var GROUPS = { memory: -1, word: 0, phrase: 0, dup: 0, punct: 0, ai: 0, aiwhole: 1, deadline: 2, format: 3, legal: 4, legalai: 4 };
+  var GROUP_TITLES = { "-1": "Khác với điều bạn đã dạy", 0: "Lỗi câu chữ", 1: "Lỗi tổng thể (AI đối chiếu cả văn bản)", 2: "Thời hạn tố tụng", 3: "Thể thức văn bản", 4: "Căn cứ pháp lý" };
   var MM = 2.8346, CM = 28.3465;
   var STATUS = {
     sai: { label: "✗ Sai", cls: "st-bad", order: 0 },
@@ -28,13 +29,14 @@
   };
   var SPELL_CHUNK = 3500;
   var LEGAL_MAX_SENTENCES = 40;
+  var MEMORY_MAX = 200, REMIND_DELAY = 3000;
 
   // Rà soát toàn diện bằng AI: gửi CẢ văn bản (các đoạn được đánh số) để AI đối chiếu giữa các phần
   var REVIEW_PART = 6000, REVIEW_PARALLEL = 4;
   var AI_TYPES = {
     chinh_ta: ["Chính tả", 0], dung_tu: ["Dùng từ", 0], ngu_phap: ["Ngữ pháp", 0], dau_cau: ["Dấu câu", 0],
     nhat_quan: ["Không thống nhất", 1], so_lieu: ["Số liệu, ngày tháng", 1], danh_so: ["Đánh số", 1],
-    tham_chieu: ["Dẫn chiếu nội bộ", 1], mau_thuan: ["Mâu thuẫn", 1], thieu_thua: ["Thiếu / thừa", 1], khac: ["Khác", 1]
+    tham_chieu: ["Dẫn chiếu nội bộ", 1], mau_thuan: ["Mâu thuẫn", 1], thieu_thua: ["Thiếu / thừa", 1], da_day: ["Khác điều đã dạy", 1], khac: ["Khác", 1]
   };
   var SEVERITY = { loi: { label: "Lỗi", cls: "st-bad" }, nen_sua: { label: "Nên sửa", cls: "st-warn" }, goi_y: { label: "Gợi ý", cls: "st-info" } };
   var REVIEW_PROMPT =
@@ -103,7 +105,7 @@
       "Mọi trích dẫn đều phải có mặt trong ket_qua, kể cả trích dẫn đúng.";
   }
 
-  var state = { issues: [], busy: false, adapter: null, nextId: 1, canComment: false, inWord: false };
+  var state = { issues: [], busy: false, adapter: null, nextId: 1, canComment: false, inWord: false, memIgnored: {} };
 
   // ------------------------------------------------------------------
   // Tiện ích
@@ -143,7 +145,7 @@
   }
   function setBusy(b) {
     state.busy = b;
-    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit", "btnDeadline", "btnSummary", "btnAsk"];
+    var ids = ["btnQuick", "btnAI", "btnLegal", "btnFmtCheck", "btnFmtApply", "btnFixAll", "btnClear", "btnCredit", "btnDeadline", "btnSummary", "btnAsk", "btnTeach"];
     for (var i = 0; i < ids.length; i++) $(ids[i]).disabled = b;
     // Nút vừa bấm hiện vòng xoay "Đang chạy…"
     var tiles = document.querySelectorAll(".tile.running");
@@ -198,6 +200,7 @@
       Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, function () {
         if (timer) clearTimeout(timer);
         timer = setTimeout(check, 350);
+        scheduleRemind();
       });
       check();
     } catch (e) { /* Word cũ không hỗ trợ: giữ "Cả văn bản" */ }
@@ -205,7 +208,7 @@
   function errText(e) { return (e && (e.message || e.toString())) || "Lỗi không rõ"; }
   function isLetter(ch) { return new RegExp("[" + VnChecker.LETTER_CLASS + "]").test(ch || ""); }
   function openIssues() { return state.issues.filter(function (i) { return !i.done; }); }
-  function isLegal(is) { return is.kind === "legal" || is.kind === "legalai" || is.kind === "format" || is.kind === "deadline"; }
+  function isLegal(is) { return is.kind === "legal" || is.kind === "legalai" || is.kind === "format" || is.kind === "deadline" || is.kind === "memory"; }
   function fmtSettings() {
     var d = FormatChecker.DEFAULTS, saved = {};
     try { saved = JSON.parse(store(KEYS.format) || "{}") || {}; } catch (e) { saved = {}; }
@@ -267,7 +270,7 @@
         body.load("text");
         return ctx.sync().then(function () {
           var s = sel.text || "";
-          if (s.replace(/\s/g, "").length > (minSel || 1)) return { text: s, scope: "đoạn đang chọn" };
+          if (s.replace(/\s/g, "").length > (minSel || 1)) return { text: s, scope: "đoạn đang chọn", full: body.text || "" };
           return { text: body.text || "", scope: "toàn bộ văn bản" };
         });
       });
@@ -327,7 +330,7 @@
       });
     },
     clearHighlight: function (issues) {
-      return this._each(issues, function (is, items) {
+      return this._each(issues.filter(function (is) { return !is.unmarked; }), function (is, items) {
         items.forEach(function (it) { it.font.highlightColor = null; });
       });
     },
@@ -385,7 +388,7 @@
     },
     getText: function (minSel) {
       var t = $("demoText"), s = t.value.substring(t.selectionStart, t.selectionEnd);
-      if (s.replace(/\s/g, "").length > (minSel || 1)) return P.resolve({ text: s, scope: "đoạn đang chọn" });
+      if (s.replace(/\s/g, "").length > (minSel || 1)) return P.resolve({ text: s, scope: "đoạn đang chọn", full: t.value });
       return P.resolve({ text: t.value, scope: "toàn bộ ô văn bản" });
     },
     highlight: function () { return P.resolve(); },
@@ -459,6 +462,7 @@
     var fixable = open.filter(function (i) { return !isLegal(i); });
     $("toolbar").style.display = open.length ? "flex" : "none";
     $("btnFixAll").style.display = fixable.length ? "" : "none";
+    updateMemoryInfo();
 
     var ov = $("overview");
     if (ov) {
@@ -530,10 +534,12 @@
 
   function summary(scope) {
     var open = openIssues().filter(function (i) { return !isLegal(i); });
-    if (!open.length) return setStatus("Không phát hiện lỗi chính tả trong " + scope + ". 🎉", "ok");
+    var mem = openIssues().filter(function (i) { return i.kind === "memory"; }).length;
+    var memNote = mem ? " Có " + mem + " chỗ khác với điều bạn đã dạy, xem bên dưới." : "";
+    if (!open.length) return setStatus("Không phát hiện lỗi chính tả trong " + scope + "." + (memNote || " 🎉"), mem ? "" : "ok");
     var total = 0;
     open.forEach(function (i) { total += i.count || 1; });
-    setStatus("Tìm thấy " + open.length + " lỗi (" + total + " chỗ) trong " + scope + ". Bấm vào ô màu xanh để sửa.", "");
+    setStatus("Tìm thấy " + open.length + " lỗi (" + total + " chỗ) trong " + scope + ". Bấm vào ô màu xanh để sửa." + memNote, "");
   }
 
   // ------------------------------------------------------------------
@@ -710,13 +716,13 @@
       .then(function (res) {
         scope = res.scope;
         var found = VnChecker.checkText(res.text, { userDict: loadDict(), skipForeign: skipForeign() });
-        return replaceKinds(["word", "phrase", "dup", "punct"], found.map(function (f) {
+        return replaceKinds(["memory", "word", "phrase", "dup", "punct"], memoryIssues(res, true).concat(found.map(function (f) {
           return makeIssue(f.kind, {
             display: f.word, search: f.search, reason: f.reason, suggestions: f.suggestions,
             replacement: f.replacement, confident: f.confident, count: f.count, pos: f.pos,
             matchCase: f.matchCase === true, wholeWord: f.wholeWord !== false
           });
-        }));
+        })));
       })
       .then(function () { render(); summary(scope); }, function (e) { setStatus("Có lỗi: " + errText(e), "err"); })
       .then(function () { setBusy(false); });
@@ -941,7 +947,7 @@
         if (!is) return;
         var k = is.kind + "|" + (is.search || is.display) + "|" + is.reason.slice(0, 40);
         var k2 = "s|" + (is.search || "");
-        if (seen[k] || (is.search && seen[k2])) return;
+        if (seen[k] || (is.search && seen[k2]) || remindedAlready(is)) return;
         seen[k] = true;
         if (is.search) seen[k2] = true;
         found.push(is);
@@ -985,7 +991,7 @@
         if (!np.paras.length) throw new Error("Văn bản đang trống.");
         ctx = { text: text, paras: np.paras };
         state.overview = "";
-        return replaceKinds(["ai", "aiwhole"], []).then(function () {
+        return replaceKinds(["memory", "ai", "aiwhole"], memoryIssues(res, true)).then(function () {
           render();
           var ranges = partRanges(np.paras), jobs = [];
           // 1 lượt đối chiếu tổng thể trên cả văn bản (mô hình đã chọn)
@@ -993,14 +999,15 @@
           jobs.push({ main: true, model: model, maxTokens: 12000, content: [
             { type: "text", text: "VĂN BẢN CẦN RÀ SOÁT (" + scope + ", " + np.paras.length + " đoạn):\n<<<\n" + np.numbered + "\n>>>" +
               (facts ? "\n\nBẢNG TÍNH NGÀY (máy tính sẵn, chính xác; dùng để kiểm tra thời hạn và thứ trong tuần):\n" + facts : "") },
-            { type: "text", text: "Lượt này CHỈ soát tầng B (lỗi tổng thể, đối chiếu giữa các phần). Lỗi tầng A đang được soát ở lượt khác, không báo lại." }] });
+            { type: "text", text: "Lượt này CHỈ soát tầng B (lỗi tổng thể, đối chiếu giữa các phần). Lỗi tầng A đang được soát ở lượt khác, không báo lại." +
+              taughtBlock("Chỗ nào trong văn bản trái với các điều này thì báo với loai \"da_day\", muc_do \"nen_sua\", và nói rõ điều đã dạy trong giai_thich.") }] });
           // Các lượt soát câu chữ cho từng phần, chạy song song (mô hình nhanh)
           ranges.forEach(function (r, i) {
             var part = np.numbered.split("\n").slice(r[0] - 1, r[1]).join("\n");
             jobs.push({ main: false, model: fastModel, maxTokens: 8000, content: [
               { type: "text", text: "PHẦN " + (i + 1) + "/" + ranges.length + " CỦA VĂN BẢN (đoạn [" + r[0] + "] đến [" + r[1] + "]):\n<<<\n" + part + "\n>>>" },
               { type: "text", text: "Lượt này CHỈ soát tầng A (lỗi trong câu) trong phần trên. Tầng B được soát ở lượt khác. " +
-                "Không cần lập bảng kê; để tong_quan là \"\"." }] });
+                "Không cần lập bảng kê; để tong_quan là \"\"." + taughtBlock("Cách viết theo các điều này là đúng, không báo lỗi.") }] });
           });
           prog.parts = ranges.length;
           showProgress();
@@ -1165,7 +1172,7 @@
         showQa(title, "<p class=\"muted\">AI đang đọc văn bản…</p>");
         setStatus("");
         var last = 0;
-        return streamMessages({ model: model, max_tokens: 4000, system: QA_PROMPT, messages: messages }, key, 180000, function (txt) {
+        return streamMessages({ model: model, max_tokens: 4000, system: QA_PROMPT + taughtBlock("Dùng để hiểu đúng người, đơn vị; câu trả lời vẫn phải dựa trên văn bản."), messages: messages }, key, 180000, function (txt) {
           var now = new Date().getTime();
           if (now - last < 150) return;
           last = now;
@@ -1530,7 +1537,7 @@
     var st = STATUS[is.status] || STATUS.can_kiem_tra;
     var text = is.kind === "aiwhole"
       ? "[AI rà soát – " + is.tag + "] " + (is.reason || "") + (is.related ? " Đối chiếu: «" + is.related + "»." : "")
-      : "[" + (is.kind === "deadline" ? "Thời hạn tố tụng" : "Rà soát căn cứ") + " – " + st.label + "] " + (is.reason || "");
+      : "[" + (is.kind === "deadline" ? "Thời hạn tố tụng" : is.kind === "memory" ? "Đối chiếu điều đã dạy" : "Rà soát căn cứ") + " – " + st.label + "] " + (is.reason || "");
     if (is.suggestions.length) text += " Gợi ý: " + is.suggestions[0] + ".";
     if (is.sources && is.sources.length) text += " Nguồn: " + is.sources.join(" ; ");
     state.adapter.comment(is, text).then(function (n) {
@@ -1540,6 +1547,7 @@
 
   function ignoreIssue(is) {
     is.done = true;
+    if (is.kind === "memory") { state.memIgnored[memoryKey(is)] = true; updateMemoryInfo(); }
     render();
     state.adapter.clearHighlight([is]).then(null, function () {});
   }
@@ -1557,10 +1565,210 @@
     if (state.busy) return;
     setBusy(true);
     state.adapter.clearHighlight(state.issues)
-      .then(function () { state.issues = []; state.overview = ""; render(); setStatus("Đã xóa tô màu và danh sách.", "ok"); },
+      .then(function () {
+        openIssues().forEach(function (i) { if (i.kind === "memory") state.memIgnored[memoryKey(i)] = true; });
+        state.issues = []; state.overview = ""; render(); setStatus("Đã xóa tô màu và danh sách.", "ok"); },
         function (e) { setStatus(errText(e), "err"); })
       .then(function () { setBusy(false); });
   }
+
+  // ------------------------------------------------------------------
+  // Dạy AI ghi nhớ: lưu trên kho GitHub riêng tư (máy giữ một bản để dùng khi mất mạng), tự nhắc khi văn bản viết khác
+  // ------------------------------------------------------------------
+  function loadMemory() {
+    var list = null;
+    try { list = JSON.parse(store(KEYS.memory) || "[]"); } catch (e) { list = null; }
+    return Array.isArray(list) ? list.filter(function (x) { return typeof x === "string" && x; }) : [];
+  }
+  function saveMemory(list) {
+    var json = JSON.stringify(list);
+    store(KEYS.memory, json);
+    return store(KEYS.memory) === json;   // false khi máy chặn hoặc hết chỗ lưu
+  }
+  // Các thay đổi chưa đưa lên GitHub
+  function loadOps() {
+    var list = null;
+    try { list = JSON.parse(store(KEYS.memoryOps) || "[]"); } catch (e) { list = null; }
+    return Array.isArray(list) ? list : [];
+  }
+  function saveOps(ops) { store(KEYS.memoryOps, ops.length ? JSON.stringify(ops) : null); }
+  function connected() { return !!(store(KEYS.ghRepo) && store(KEYS.ghToken)); }
+  function githubRequest(method, url, token, body) {
+    return new P(function (resolve) {
+      var xhr = new XMLHttpRequest();
+      xhr.open(method, url, true);
+      xhr.setRequestHeader("Accept", "application/vnd.github+json");
+      xhr.setRequestHeader("Authorization", "Bearer " + token);
+      if (body) xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.timeout = 20000;
+      xhr.onload = function () {
+        var d = null;
+        try { d = JSON.parse(xhr.responseText); } catch (e) { /* không phải JSON */ }
+        resolve({ status: xhr.status, data: d || {} });
+      };
+      xhr.onerror = xhr.ontimeout = function () { resolve({ status: 0, data: {} }); };
+      xhr.send(body ? JSON.stringify(body) : null);
+    });
+  }
+  // Đưa thay đổi lên GitHub và lấy bản mới nhất về. Trả về "" nếu xong, hoặc câu báo lỗi.
+  function syncMemory() {
+    if (!connected() || !window.GithubMemory) return P.resolve("");
+    if (state.syncing) { state.syncAgain = true; return state.syncing; }
+    var ops = loadOps(), repo = store(KEYS.ghRepo), token = store(KEYS.ghToken);
+    state.cloud = "Đang lưu lên GitHub…";
+    updateMemoryInfo();
+    state.syncing = GithubMemory.sync({ repo: repo, token: token, ops: ops, cached: loadMemory(), add: MemoryChecker.add, request: githubRequest })
+      .then(function (res) {
+        if (repo !== store(KEYS.ghRepo) || token !== store(KEYS.ghToken)) return "";   // vừa đổi kho trong lúc chờ
+        // Mã chỉ xem: điều tự dạy vẫn giữ trên máy này, chồng lên danh sách nhận về
+        var added = loadOps().slice(ops.length), rest = res.readOnly ? ops.concat(added) : added;
+        saveOps(rest);
+        saveMemory(GithubMemory.applyOps(res.notes, added, MemoryChecker.add));
+        state.cloud = res.readOnly ? "✓ Đã nhận từ GitHub (chỉ xem)" : "✓ Đã khớp với GitHub";
+        state.readOnly = res.readOnly;
+        return "";
+      }).then(null, function (e) { state.cloud = "⚠ Chưa lưu được lên GitHub"; return errText(e); })
+      .then(function (err) {
+        state.syncing = null;
+        renderMemory();
+        remind();
+        if (state.syncAgain) { state.syncAgain = false; if (!err) return syncMemory(); }
+        return err;
+      });
+    return state.syncing;
+  }
+  function changeMemory(notes, op) {
+    if (!saveMemory(notes)) return false;
+    if (connected()) saveOps(loadOps().concat([op]));
+    return true;
+  }
+  function pushMemory(doneMsg) {
+    if (!connected()) { setStatus(doneMsg + "\nMới lưu tạm trên máy này. Bấm \"Lưu lên GitHub\" để kết nối kho của bạn.", "ok"); return; }
+    setStatus(doneMsg, "ok");
+    syncMemory().then(function (err) { if (!err && state.readOnly) setStatus(doneMsg + "\nMã của bạn chỉ được xem, nên thay đổi này chỉ có trên máy này.", "ok");
+      if (err) setStatus(doneMsg + "\nChưa đưa được lên GitHub, sẽ thử lại lần sau. " + err, "err"); });
+  }
+  function saveGithubSettings() {
+    var repo = GithubMemory.cleanRepo($("ghRepo").value), token = $("ghToken").value.replace(/\s/g, "");
+    if (!token) { store(KEYS.ghToken, null); saveOps([]); state.cloud = ""; updateMemoryInfo(); return P.resolve(""); }
+    if (!repo) return P.resolve("Tên kho GitHub phải có dạng ten-tai-khoan/ten-kho.");
+    if (repo !== store(KEYS.ghRepo) || !store(KEYS.ghToken)) saveOps(loadMemory().map(function (t) { return { op: "new", text: t }; }));
+    store(KEYS.ghRepo, repo);
+    store(KEYS.ghToken, token);
+    return syncMemory();
+  }
+  function defaultRepo() {
+    var m = /^([^.]+)\.github\.io$/.exec(location.hostname);
+    return store(KEYS.ghRepo) || (m ? m[1] + "/ra-soat-ghi-nho" : "");
+  }
+  function openGithubSetup() {
+    toggleSettings(true);
+    $("ghBox").scrollIntoView();
+  }
+
+  function memoryKey(is) { return is.display + "|" + is.reason; }
+  // fresh = true khi người dùng tự bấm kiểm tra: xét lại cả những chỗ đã bỏ qua
+  function memoryIssues(res, fresh) {
+    var notes = loadMemory();
+    if (fresh) state.memIgnored = {};
+    if (!notes.length || !window.MemoryChecker) return [];
+    return MemoryChecker.check(res.text, notes, { full: res.full }).map(function (f) {
+      return makeIssue("memory", { status: f.status, display: f.display, search: f.search, reason: f.reason, suggestions: f.suggestions,
+        pos: f.pos, count: f.count, matchCase: true, wholeWord: false });
+    }).filter(function (is) { return !state.memIgnored[memoryKey(is)]; });
+  }
+  // AI báo trùng chỗ máy đã nhắc thì bỏ
+  function remindedAlready(is) {
+    return !!is.search && state.issues.some(function (m) {
+      return m.kind === "memory" && !m.done && (m.display.indexOf(is.search) >= 0 || is.search.indexOf(m.display) >= 0);
+    });
+  }
+  function taughtBlock(rule) {
+    var notes = loadMemory();
+    if (!notes.length) return "";
+    return "\n\nĐIỀU NGƯỜI DÙNG ĐÃ DẠY (thông tin đúng do người dùng cung cấp):\n- " + notes.join("\n- ") + "\n" + rule;
+  }
+
+  // Tự nhắc: soát ngầm khi mở khung và khi người dùng ngừng gõ vài giây. Không tô màu vào văn bản.
+  var remindTimer = null, lastReminded = null;
+  function scheduleRemind() {
+    if (remindTimer) clearTimeout(remindTimer);
+    remindTimer = setTimeout(remind, REMIND_DELAY);
+  }
+  function remind() {
+    if (state.busy || state.fixing) { scheduleRemind(); return P.resolve(); }
+    var notes = loadMemory();
+    if (!notes.length && !state.issues.some(function (i) { return i.kind === "memory"; })) return P.resolve();
+    return state.adapter.getText(100000000).then(function (res) {
+      if (state.busy || state.fixing) { scheduleRemind(); return; }
+      var stamp = notes.join("\n") + "\u0001" + res.text;
+      if (stamp === lastReminded) return;
+      lastReminded = stamp;
+      var old = {}, changed = false, now = [];
+      state.issues.forEach(function (i) { if (i.kind === "memory" && !i.done) old[memoryKey(i)] = i; });
+      memoryIssues(res, false).forEach(function (is) {
+        var k = memoryKey(is), prev = old[k];
+        delete old[k];
+        if (prev) { prev.search = is.search; prev.pos = is.pos; }
+        if (!prev || prev.suggestions.join() !== is.suggestions.join()) changed = true;
+        if (prev) prev.suggestions = is.suggestions; else is.unmarked = true;
+        now.push(prev || is);
+      });
+      if (Object.keys(old).length) changed = true;
+      if (!changed) return;
+      state.issues = state.issues.filter(function (i) { return i.kind !== "memory"; }).concat(now);
+      render();
+    }).then(null, function () { /* soát ngầm: lỗi thì thôi, nút kiểm tra vẫn báo lỗi */ });
+  }
+
+  function updateMemoryInfo() {
+    var n = loadMemory().length, open = openIssues().filter(function (i) { return i.kind === "memory"; }).length;
+    $("btnMemory").style.display = n ? "" : "none";
+    $("btnMemory").textContent = (state.memOpen ? "Ẩn " : "Xem ") + n + " điều đã nhớ";
+    $("memoryAlert").textContent = open ? open + " chỗ cần xem lại" : "";
+    $("memoryAlert").style.display = open ? "" : "none";
+    $("memoryList").style.display = n && state.memOpen ? "block" : "none";
+    $("btnCloud").textContent = connected() ? state.cloud || "" : "Lưu lên GitHub";
+  }
+  function renderMemory() {
+    var box = $("memoryList");
+    box.innerHTML = "";
+    loadMemory().forEach(function (note) {
+      var row = el("div", "mem"), tx = el("div", "tx");
+      tx.appendChild(el("div", "", note));
+      tx.appendChild(el("div", "muted", MemoryChecker.describe(MemoryChecker.parse(note))));
+      row.appendChild(tx);
+      var del = button("Xóa", "", function () { forget(note); });
+      del.title = "Quên điều này, không nhắc nữa";
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+    updateMemoryInfo();
+  }
+  function teach() {
+    if (state.busy) return;
+    if (!window.MemoryChecker) { setStatus("Chưa tải xong phần ghi nhớ. Đóng mở lại khung add-in rồi thử lại.", "err"); return; }
+    var text = trim($("teachInput").value), notes = loadMemory();
+    if (!text) { setStatus("Hãy gõ điều cần nhớ vào ô \"Dạy AI ghi nhớ\" rồi bấm Dạy.", "err"); return; }
+    if (text.length > 300) { setStatus("Điều này dài quá 300 chữ cái. Hãy tách ra dạy từng điều ngắn.", "err"); return; }
+    var r = MemoryChecker.add(notes, text);
+    if (r.notes.length > MEMORY_MAX) { setStatus("Đã đủ " + MEMORY_MAX + " điều. Hãy xóa bớt điều cũ trước khi dạy thêm.", "err"); return; }
+    if (!changeMemory(r.notes, { op: "add", text: r.parsed.text })) { setStatus("Máy không cho lưu điều này (bộ nhớ của Word bị chặn hoặc đã đầy).", "err"); return; }
+    $("teachInput").value = "";
+    $("teachInput").style.height = "auto";
+    state.memOpen = true;
+    renderMemory();
+    var old = r.replaced.filter(function (x) { return x !== r.parsed.text; });
+    pushMemory("Đã nhớ. " + MemoryChecker.describe(r.parsed) + "." + (old.length ? "\nThay cho điều cũ: \"" + old.join("\", \"") + "\"." : ""));
+    remind();
+  }
+  function forget(note) {
+    if (!changeMemory(loadMemory().filter(function (x) { return x !== note; }), { op: "del", text: note })) { setStatus("Máy không cho lưu thay đổi này.", "err"); return; }
+    renderMemory();
+    pushMemory("Đã quên: \"" + note + "\". Muốn nhớ lại thì dạy lại câu này.");
+    remind();
+  }
+  function growBox() { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 120) + "px"; }
 
   // ------------------------------------------------------------------
   // Cài đặt
@@ -1574,6 +1782,8 @@
       $("model").value = store(KEYS.model) || "claude-sonnet-5-5";
       $("legalModel").value = store(KEYS.legalModel) || "claude-sonnet-5-5";
       $("skipForeign").checked = skipForeign();
+      $("ghRepo").value = defaultRepo();
+      $("ghToken").value = store(KEYS.ghToken) || "";
       loadFormatSettings();
       updateDictInfo();
     }
@@ -1590,8 +1800,13 @@
     store(KEYS.skip, $("skipForeign").checked ? "1" : "0");
     saveFormatSettings();
     refreshAiPills();
-    toggleSettings(false);
-    setStatus("Đã lưu cài đặt.", "ok");
+    var done = connected() && $("ghToken").value.replace(/\s/g, "") === store(KEYS.ghToken) ? "Đã lưu cài đặt." : "";
+    setStatus("Đang lưu cài đặt…");
+    saveGithubSettings().then(function (err) {
+      if (err) { setStatus("Chưa kết nối được kho GitHub. " + err, "err"); return; }
+      toggleSettings(false);
+      setStatus(done || "Đã lưu cài đặt." + (connected() ? " Đã kết nối kho GitHub, máy này đang nhớ " + loadMemory().length + " điều." : ""), "ok");
+    });
   }
   function clearDict() {
     saveDict({});
@@ -1639,16 +1854,32 @@
       $("qaInput").value = this.getAttribute("data-q");
       runQa($("qaInput").value, false);
     };
-    $("qaInput").oninput = function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 120) + "px"; };
+    $("qaInput").oninput = growBox;
+    $("btnTeach").onclick = teach;
+    $("teachInput").oninput = growBox;
+    $("teachInput").onkeydown = function (e) {
+      if ((e.key === "Enter" || e.keyCode === 13) && !e.shiftKey && !e.isComposing) { e.preventDefault(); teach(); }
+    };
+    $("btnCloud").onclick = function () { if (connected()) syncMemory().then(function (err) { if (err) setStatus(err, "err"); }); else openGithubSetup(); };
+    $("btnGhRepo").onclick = function () { openLink("https://github.com/new?name=ra-soat-ghi-nho&visibility=private"); };
+    $("btnGhToken").onclick = function () {
+      openLink("https://github.com/settings/personal-access-tokens/new?name=ra-soat-van-ban&expires_in=366&contents=write");
+    };
+    $("btnGhShare").onclick = function () {
+      openLink("https://github.com/settings/personal-access-tokens/new?name=" + encodeURIComponent("ra-soat-chi-xem") + "&expires_in=366&contents=read");
+    };
+    $("btnMemory").onclick = function () { state.memOpen = !state.memOpen; updateMemoryInfo(); };
+    if (!inWord) $("demoText").oninput = scheduleRemind;
     trackTiles();
     refreshAiPills();
     watchScope(inWord);
     updateUsageInfo();
     render();
+    if (window.MemoryChecker) { renderMemory(); remind(); syncMemory(); }
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.3.0", VERSION_DATE = "28/12/2026";
+  var VERSION_NO = "1.4.0", VERSION_DATE = "28/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");

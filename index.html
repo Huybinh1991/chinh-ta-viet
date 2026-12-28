@@ -95,6 +95,19 @@
     .quick button { font-size: 12px; min-height: 24px; padding: 1px 9px; margin: 0 5px 5px 0; border-radius: 12px; color: var(--fg2); background: var(--surface); }
     .quick button:hover { color: var(--brand); border-color: var(--brand-bd); background: var(--brand-bg); }
 
+    /* Dạy AI ghi nhớ */
+    .ask #btnTeach { width: auto; padding: 0 10px; font-weight: 600; }
+    .g-title + .ask { margin-top: 0; }
+    .mem-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+    .mem-bar .link { font-size: 12px; }
+    #memoryAlert { font-size: 11px; font-weight: 600; border-radius: 3px; padding: 0 6px; line-height: 18px; background: var(--yel-bg); color: var(--yel); }
+    #memoryList { display: none; background: var(--surface); border: 1px solid var(--stroke); border-radius: var(--r2); max-height: 220px; overflow-y: auto; }
+    .mem { display: flex; align-items: flex-start; padding: 6px 6px 6px 10px; }
+    .mem + .mem { border-top: 1px solid var(--divider); }
+    .mem .tx { flex: 1; min-width: 0; word-wrap: break-word; }
+    .mem button { font-size: 12px; min-height: 24px; padding: 1px 8px; margin-left: 6px; border-color: transparent; background: transparent; color: var(--fg2); }
+    .mem button:hover { background: #f0f0f0; color: var(--red); }
+
     /* Thông báo */
     #status { display: none; margin: 0 0 10px; padding: 8px 10px 8px 34px; border-radius: var(--r); border: 1px solid var(--brand-bd); background: var(--brand-bg); color: var(--fg); white-space: pre-line; position: relative; font-size: 12.5px; }
     #status::before { content: "i"; position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 16px; font-family: Georgia, serif; }
@@ -280,6 +293,16 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
       </div>
     </div>
 
+    <div class="group">
+      <div class="g-title">Dạy AI ghi nhớ</div>
+      <div class="ask">
+        <textarea id="teachInput" rows="1" maxlength="300" placeholder="Gõ chức vụ, cấp bậc, họ tên đúng…" title="Ví dụ: Phó Thủ trưởng Cơ quan Cảnh sát điều tra Đại tá Nguyễn Văn A. Lần sau văn bản viết khác đi, add-in sẽ tự nhắc. Khi bấm nút AI, điều đã dạy được gửi kèm văn bản."></textarea>
+        <button id="btnTeach" title="Lưu điều này lại (hoặc bấm Enter)">Dạy</button>
+      </div>
+      <div class="mem-bar"><button id="btnMemory" class="link" style="display:none"></button><span id="memoryAlert" style="display:none"></span><button id="btnCloud" class="link" title="Nơi lưu điều đã dạy: kho GitHub riêng tư của bạn. Bấm để lưu hoặc cập nhật."></button></div>
+      <div id="memoryList"></div>
+    </div>
+
     <div id="status"></div>
 
     <div id="qa" class="qa-box">
@@ -313,6 +336,17 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
         <option value="claude-opus-5-5">Claude Opus — kỹ nhất, đắt nhất</option>
         <option value="claude-haiku-5-5">Claude Haiku — rẻ, kém chính xác hơn</option>
       </select>
+      <hr>
+      <div id="ghBox"><b>Lưu điều đã dạy lên GitHub</b></div>
+      <p class="muted">Không bắt buộc. Chưa kết nối thì điều đã dạy chỉ nằm trên máy này. Được người khác cấp mã thì chỉ cần làm bước 3. Tự lập kho thì làm cả 3 bước:</p>
+      <p class="hint">1. <button id="btnGhRepo">Tạo kho riêng tư</button> Trang GitHub mở ra, giữ <b>Private</b> rồi bấm <b>Create repository</b>.</p>
+      <label for="ghRepo">Tên kho</label>
+      <input id="ghRepo" type="text" placeholder="ten-tai-khoan/ra-soat-ghi-nho" autocomplete="off">
+      <p class="hint">2. <button id="btnGhToken">Tạo mã truy cập</button> Ở mục <b>Repository access</b> chọn <b>Only select repositories</b>, chọn kho vừa tạo, kéo xuống bấm <b>Generate token</b> rồi chép mã.</p>
+      <label for="ghToken">Mã truy cập GitHub</label>
+      <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
+      <p class="hint">3. Dán mã vào ô trên rồi bấm <b>Lưu cài đặt</b> ở cuối. Mã ở bước 2 sửa được kho, đừng gửi cho ai.</p>
+      <p class="hint"><b>Cho người khác dùng chung:</b> <button id="btnGhShare">Tạo mã chỉ xem</button> Mỗi người một mã, đặt <b>Token name</b> theo tên họ, chọn đúng kho như bước 2, rồi gửi mã và tên kho cho họ. Muốn thôi chia sẻ thì xóa mã của người đó trên GitHub.</p>
       <hr>
       <b>Thể thức văn bản</b>
       <p class="muted">Mặc định theo Phụ lục I Nghị định 30/2020/NĐ-CP. Đổi nếu đơn vị bạn có hướng dẫn riêng.</p>
@@ -363,7 +397,7 @@ Theo khoản 2 Điều 468 Bộ luật Dân sự 2016, lãi suất thỏa thuậ
     (function () {
       // Báo cho Word biết add-in đã sẵn sàng ngay khi trang tải
       if (window.Office && Office.onReady) window.__officeReady = Office.onReady();
-      var FILES = ["vn-dict.js", "vn-checker.js", "legal-checker.js", "format-checker.js", "deadline-checker.js", "manifest-tool.js", "app.js"];
+      var FILES = ["vn-dict.js", "vn-checker.js", "legal-checker.js", "format-checker.js", "deadline-checker.js", "memory-checker.js", "github-memory.js", "manifest-tool.js", "app.js"];
       var host = location.hostname, parts = location.pathname.split("/");
       var owner = host.split(".")[0], repo = parts[1] || "";
 
