@@ -35,9 +35,25 @@ Khung add-in chia làm 3 nhóm nút. Nút có nhãn **AI** cần API key (xem m�
 
 ---
 
-## 2. Cài đặt (làm một lần, khoảng 10 phút)
+## 2. Cài đặt
 
 **Cần có:** máy tính Windows, Microsoft Word (tốt nhất là Microsoft 365), mạng Internet.
+
+### Cách nhanh — dùng bộ cài (khuyên dùng, khoảng 1 phút)
+
+1. Tải bộ cài: **[CaiDat-RaSoatVanBan.exe](https://github.com/Huybinh1991/chinh-ta-viet/releases/latest/download/CaiDat-RaSoatVanBan.exe)** (hoặc vào trang [Releases](https://github.com/Huybinh1991/chinh-ta-viet/releases/latest)).
+2. **Đóng hết Word**, rồi bấm đúp vào file vừa tải.
+3. Nếu Windows hiện *"Windows đã bảo vệ máy tính của bạn"*: bấm **Thông tin bổ sung (More info)** → **Vẫn chạy (Run anyway)**. Bộ cài chưa có chữ ký số nên Windows hỏi lại, không phải virus.
+4. Bấm **Tiếp tục** → để nguyên các ô đã tích → **Cài đặt** → **Hoàn tất**.
+5. Mở Word: ở **góc phải** tab **Trang đầu (Home)** có nút **Rà soát văn bản**. Có thêm tab **Chính Tả Việt** là bản offline (dùng khi không có mạng).
+
+Bộ cài không cần quyền quản trị, không phải chia sẻ thư mục hay vào Trung tâm Tin cậy. Muốn gỡ: **Cài đặt Windows → Ứng dụng → Rà Soát Văn Bản → Gỡ cài đặt**.
+
+> Máy đã cài theo cách thủ công bên dưới thì **không cần** chạy bộ cài. Nếu chạy cả hai mà thấy 2 nút giống nhau, gỡ một cách đi.
+
+### Cách thủ công (khoảng 10 phút)
+
+Dùng khi máy không cho chạy file .exe.
 
 ### Bước 1 — Tải file khai báo `manifest.xml`
 
@@ -127,6 +143,7 @@ Các nút có nhãn **AI** cần **API key** của Claude. Khi chưa có key, c�
 - Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.3.0**. Di chuột vào đó để xem ngày cập nhật.
 - Cách đánh số **1.x.y**: số **x** tăng khi có tính năng mới, số **y** tăng khi sửa lỗi nhỏ.
 - Nếu đổi giao diện mà Word vẫn hiện kiểu cũ: **đóng hẳn Word** rồi mở lại.
+- **Bản offline** (tab **Chính Tả Việt**) không tự cập nhật. Khi máy có mạng và đã có bản mới, cuối thông báo kết quả kiểm tra sẽ hiện dòng **"ĐÃ CÓ PHIÊN BẢN MỚI"**. Khi đó tải bộ cài mới (mục 2, Cách nhanh), đóng Word rồi chạy lại. Không cần gỡ bản cũ. Bấm **Hướng dẫn** trong tab Chính Tả Việt để xem số phiên bản đang dùng.
 
 ---
 
