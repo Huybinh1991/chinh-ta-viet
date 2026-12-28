@@ -1724,8 +1724,8 @@
   function updateMemoryInfo() {
     var n = loadMemory().length, open = openIssues().filter(function (i) { return i.kind === "memory"; }).length;
     $("btnMemory").style.display = n ? "" : "none";
-    $("btnMemory").textContent = (state.memOpen ? "Ẩn " : "Xem ") + n + " điều đã nhớ";
-    $("memoryAlert").textContent = open ? open + " chỗ cần xem lại" : "";
+    $("btnMemory").textContent = (state.memOpen ? "Ẩn " : "Xem ") + n + " điều";
+    $("memoryAlert").textContent = open ? open + " chỗ sai khác" : "";
     $("memoryAlert").style.display = open ? "" : "none";
     $("memoryList").style.display = n && state.memOpen ? "block" : "none";
     $("btnCloud").textContent = connected() ? state.cloud || "" : "Lưu lên GitHub";
