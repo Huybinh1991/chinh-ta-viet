@@ -50,8 +50,14 @@
   function noMarks(t) {
     var s = String(t || "").toLowerCase().replace(/đ/g, "d").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
     if (typeof s.normalize === "function") return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    return s;
+    // Máy không có normalize (bản offline chạy JScript): bỏ dấu bằng bảng chữ
+    for (var g = 0; g < MARK_GROUPS.length; g++) s = s.replace(MARK_GROUPS[g][1], MARK_GROUPS[g][0]);
+    return s.replace(/[\u0300-\u036f]/g, "");
   }
+  var MARK_GROUPS = [
+    ["a", /[àáạảãâầấậẩẫăằắặẳẵ]/g], ["e", /[èéẹẻẽêềếệểễ]/g], ["i", /[ìíịỉĩ]/g],
+    ["o", /[òóọỏõôồốộổỗơờớợởỡ]/g], ["u", /[ùúụủũưừứựửữ]/g], ["y", /[ỳýỵỷỹ]/g]
+  ];
   var RE = {
     quocHieu: /^CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM$/,
     tieuNgu: /^độc\s*lập\s*[-–—]?\s*tự\s*do\s*[-–—]?\s*hạnh\s*phúc$/i,
