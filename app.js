@@ -1,5 +1,5 @@
 /*
- * app.js — Giao diện add-in "Chính Tả Việt" cho Microsoft Word
+ * app.js — Giao diện add-in "Rà Soát Văn Bản" cho Microsoft Word
  *   - Kiểm tra chính tả nhanh (luật chính tả, offline)
  *   - Kiểm tra chính tả bằng AI (Claude API)
  *   - Rà soát căn cứ pháp lý (kiểm tra hình thức offline + AI tra cứu web)
@@ -169,14 +169,15 @@
     for (var i = 0; i < pills.length; i++) {
       pills[i].className = "pill " + (hasKey ? "ai" : "nokey");
       pills[i].textContent = hasKey ? "AI" : "Cần key";
-      pills[i].title = hasKey ? "Dùng AI (tốn một ít phí API)" : "Vào ⚙️ Cài đặt để nhập API key";
+      pills[i].title = hasKey ? "Dùng AI (tốn một ít phí API)" : "Vào Cài đặt để nhập API key";
     }
   }
   // Ô trên đầu cho biết đang kiểm tra cả văn bản hay chỉ đoạn đang chọn
   function showScope(selected) {
     var sc = $("scope");
     if (!sc) return;
-    sc.textContent = selected ? "✂️ Đoạn đang chọn" : "📄 Cả văn bản";
+    var lbl = sc.getElementsByTagName("span")[0] || sc;
+    lbl.textContent = selected ? "Đoạn đang chọn" : "Cả văn bản";
     sc.className = "scope" + (selected ? " sel" : "");
   }
   function watchScope(inWord) {
@@ -1647,7 +1648,7 @@
   }
 
   // Số phiên bản 1.x.y: x tăng khi thêm tính năng, y tăng khi sửa lỗi (mã commit chỉ dùng để Word tự tải bản mới)
-  var VERSION_NO = "1.2.1", VERSION_DATE = "28/12/2026";
+  var VERSION_NO = "1.3.0", VERSION_DATE = "28/12/2026";
   if (document.getElementById("versionInfo")) {
     document.getElementById("versionInfo").textContent = "Phiên bản " + VERSION_NO;
     document.getElementById("versionInfo").title = "Cập nhật ngày " + VERSION_DATE + (window.__addinVersion ? " · mã " + window.__addinVersion : "");

@@ -1,6 +1,6 @@
-# Chính Tả Việt — Add-in soát văn bản cho Microsoft Word
+# Rà Soát Văn Bản — Add-in soát văn bản cho Microsoft Word
 
-Chính Tả Việt là công cụ gắn vào Word, giúp soát lỗi chính tả tiếng Việt, kiểm tra căn cứ pháp lý, thể thức văn bản và thời hạn tố tụng. Có thêm AI để rà soát toàn văn bản, tóm tắt và trả lời câu hỏi về văn bản.
+Rà Soát Văn Bản (trước đây tên là Chính Tả Việt) là công cụ gắn vào Word, giúp soát lỗi chính tả tiếng Việt, kiểm tra căn cứ pháp lý, thể thức văn bản và thời hạn tố tụng. Có thêm AI để rà soát toàn văn bản, tóm tắt và trả lời câu hỏi về văn bản.
 
 Hướng dẫn này dành cho **người mới**, đọc lần lượt từ trên xuống là dùng được.
 
@@ -62,18 +62,18 @@ Khung add-in chia làm 3 nhóm nút. Nút có nhãn **AI** cần API key (xem m�
 ### Bước 4 — Thêm add-in vào Word
 
 1. Trong Word, vào tab **Trang đầu (Home)** → bấm **Phần bổ trợ (Add-ins)** → **Thêm tiện ích bổ sung (More Add-ins)**.
-2. Chọn tab **THƯ MỤC DÙNG CHUNG (SHARED FOLDER)** → chọn **Chính Tả Việt** → bấm **Thêm (Add)**.
-3. Ở **góc phải** của tab **Trang đầu** sẽ có nút **Kiểm tra chính tả** (biểu tượng chữ A màu xanh), bên dưới ghi "Chính Tả Việt".
+2. Chọn tab **THƯ MỤC DÙNG CHUNG (SHARED FOLDER)** → chọn **Rà Soát Văn Bản** → bấm **Thêm (Add)**.
+3. Ở **góc phải** của tab **Trang đầu** sẽ có nút **Rà soát văn bản** (biểu tượng chữ A màu xanh), bên dưới ghi "Rà Soát Văn Bản".
 
-✅ Xong. Từ nay, mỗi lần mở Word bạn chỉ cần bấm nút **Kiểm tra chính tả** là khung add-in hiện ra bên phải.
+✅ Xong. Từ nay, mỗi lần mở Word bạn chỉ cần bấm nút **Rà soát văn bản** là khung add-in hiện ra bên phải.
 
-> **Lưu ý:** Nút **Kiểm tra chính tả** bấm một lần thì mở khung, bấm lần nữa thì đóng khung. Nếu thấy có tab riêng tên "Chính Tả Việt" thì đó là **bản offline** (macro), khác với add-in này.
+> **Lưu ý:** Nút **Rà soát văn bản** bấm một lần thì mở khung, bấm lần nữa thì đóng khung. Nếu thấy có tab riêng tên "Chính Tả Việt" thì đó là **bản offline** (macro), khác với add-in này.
 
 ---
 
 ## 3. Cách dùng hằng ngày
 
-1. Mở văn bản cần soát → bấm **Kiểm tra chính tả** ở tab **Trang đầu** để mở khung add-in.
+1. Mở văn bản cần soát → bấm **Rà soát văn bản** ở tab **Trang đầu** để mở khung add-in.
 2. Chọn phạm vi kiểm tra:
    - **Không bôi đen gì**: add-in kiểm tra **cả văn bản**. Góc trên khung hiện 📄 *Cả văn bản*.
    - **Bôi đen một đoạn**: add-in chỉ kiểm tra **đoạn đó**. Góc trên khung hiện ✂️ *Đoạn đang chọn*.
@@ -121,8 +121,10 @@ Các nút có nhãn **AI** cần **API key** của Claude. Khi chưa có key, c�
 
 ## 5. Cập nhật phiên bản
 
+- **Máy đã cài từ khi add-in còn tên "Chính Tả Việt":** tải file `manifest.xml` mới (mục 2, Bước 1), chép đè vào thư mục `C:\AddinWord`, rồi đóng hẳn Word và mở lại. Tên trên ruy-băng sẽ đổi thành "Rà Soát Văn Bản". Các nút và cài đặt bên trong khung giữ nguyên.
+
 - Add-in **tự cập nhật**. Bạn không cần cài lại, chỉ cần đóng khung add-in rồi mở lại.
-- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.2.0**. Di chuột vào đó để xem ngày cập nhật.
+- Số phiên bản hiện ở góc dưới bên phải khung, ví dụ **Phiên bản 1.3.0**. Di chuột vào đó để xem ngày cập nhật.
 - Cách đánh số **1.x.y**: số **x** tăng khi có tính năng mới, số **y** tăng khi sửa lỗi nhỏ.
 - Nếu đổi giao diện mà Word vẫn hiện kiểu cũ: **đóng hẳn Word** rồi mở lại.
 
@@ -132,10 +134,10 @@ Các nút có nhãn **AI** cần **API key** của Claude. Khi chưa có key, c�
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| Không thấy nút **Kiểm tra chính tả** | Nhìn sát góc phải tab **Trang đầu**. Nếu cửa sổ Word hẹp, kéo to cửa sổ ra. Vẫn không thấy thì làm lại Bước 4 |
+| Không thấy nút **Rà soát văn bản** | Nhìn sát góc phải tab **Trang đầu**. Nếu cửa sổ Word hẹp, kéo to cửa sổ ra. Vẫn không thấy thì làm lại Bước 4 |
 | Không thấy tab **THƯ MỤC DÙNG CHUNG** | Kiểm tra đã tích **Hiện trong Menu** ở Bước 3, rồi đóng hẳn Word và mở lại |
 | Tab **THƯ MỤC DÙNG CHUNG** trống | Kiểm tra file `manifest.xml` nằm trong `C:\AddinWord` và đường dẫn đã dán có dạng `\\TEN-MAY\AddinWord` |
-| Bấm nút mà khung không hiện | Bấm lại nút **Kiểm tra chính tả** (bấm lần nữa là đóng/mở), đợi 5–10 giây |
+| Bấm nút mà khung không hiện | Bấm lại nút **Rà soát văn bản** (bấm lần nữa là đóng/mở), đợi 5–10 giây |
 | Khung add-in trắng | Kiểm tra mạng Internet, đóng khung rồi mở lại |
 | Báo **"API key không đúng"** | Vào **⚙️ Cài đặt**, dán lại key, chú ý không thừa dấu cách |
 | Báo **tài khoản hết tiền** | Bấm **Nạp tiền** ở ô Tài khoản AI |
