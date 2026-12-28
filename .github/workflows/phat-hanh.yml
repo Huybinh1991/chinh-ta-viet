@@ -1,0 +1,48 @@
+# Đưa bộ cài CaiDat-RaSoatVanBan.exe lên mục Releases.
+# Cách chạy: tab Actions → "Phát hành bộ cài" → Run workflow, nhập số phiên bản, link tải file .exe và mã SHA-256 của file.
+name: Phát hành bộ cài
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Số phiên bản, ví dụ 1.3.0"
+        required: true
+      exe_url:
+        description: "Link tải trực tiếp file CaiDat-RaSoatVanBan.exe"
+        required: true
+      sha256:
+        description: "Mã SHA-256 của file .exe (để kiểm tra file tải về đúng)"
+        required: true
+      notes:
+        description: "Ghi chú phát hành"
+        required: false
+        default: "Bộ cài Rà Soát Văn Bản cho Word: nút Rà soát văn bản (bản online, tự cập nhật) và tab Chính Tả Việt (bản offline). Đóng Word, bấm đúp file để cài. Nếu Windows cảnh báo, bấm Thông tin bổ sung → Vẫn chạy."
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tải và kiểm tra bộ cài
+        env:
+          EXE_URL: ${{ inputs.exe_url }}
+          SHA: ${{ inputs.sha256 }}
+        run: |
+          curl -L --fail -sS -o CaiDat-RaSoatVanBan.exe "$EXE_URL"
+          ls -l CaiDat-RaSoatVanBan.exe
+          echo "$SHA  CaiDat-RaSoatVanBan.exe" | sha256sum -c -
+      - name: Tạo hoặc cập nhật bản phát hành
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$V" CaiDat-RaSoatVanBan.exe --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$V" CaiDat-RaSoatVanBan.exe -R "$GITHUB_REPOSITORY" --target main --latest \
+              --title "Rà Soát Văn Bản $V" --notes "$NOTES"
+          fi
