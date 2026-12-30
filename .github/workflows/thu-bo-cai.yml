@@ -1,0 +1,26 @@
+# Tải bộ cài đang phát hành về một máy Windows sạch rồi thử cài, cài đè và gỡ.
+name: Thử bộ cài
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-dzro9m]
+permissions:
+  contents: read
+jobs:
+  thu:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài, cài đè, gỡ
+        shell: pwsh
+        run: ./tests/bo-cai/thu-bo-cai.ps1
+      - name: Bấm qua các màn hình cài đặt
+        if: always()
+        shell: pwsh
+        run: ./tests/bo-cai/thu-giao-dien.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-man-hinh
+          path: anh/*.png
