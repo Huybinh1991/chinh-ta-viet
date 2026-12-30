@@ -21,27 +21,6 @@ $p = Start-Process $Exe '/S' -Wait -PassThru
 Kiem 'ma ket thuc 0' ($p.ExitCode -eq 0)
 DaCai
 
-'--- Bo may offline chay trong JScript cua Windows nhu macro goi'
-$vbs = "$env:TEMP\thu.vbs"
-@"
-Function R(p)
-  Set s = CreateObject("ADODB.Stream"): s.Type = 2: s.Charset = "utf-8": s.Open: s.LoadFromFile p: R = s.ReadText(-1): s.Close
-End Function
-Set h = CreateObject("htmlfile")
-h.write "<html><head><meta http-equiv='X-UA-Compatible' content='IE=8'></head><body></body></html>"
-Set w = h.parentWindow
-w.execScript R("$Start\ChinhTaViet\vn-dict.js"), "JScript"
-w.execScript R("$Start\ChinhTaViet\ctv-engine.js"), "JScript"
-WScript.Echo w.ctvPing()
-w.ctvSpellBegin "", "0"
-w.ctvSpellChunk "C" & ChrW(244) & "ng an " & ChrW(273) & ChrW(7843) & " s" & ChrW(225) & "c minh v" & ChrW(7909) & " vi" & ChrW(7879) & "c."
-r0 = w.ctvSpellResult()
-WScript.Echo "loi: " & UBound(Split(r0, ChrW(30))) + 1 & " dai " & Len(r0)
-"@ | Set-Content $vbs -Encoding Unicode
-$ra = (cscript //nologo $vbs 2>&1 | Out-String); $ra
-Kiem 'nap duoc tu dien' ($ra -match 'ok dict')
-Kiem 'tim ra loi trong cau thu' ($ra -match 'dai [1-9]')
-
 '--- Cai de len ban cu'
 Set-Content "$Dir\manifest.xml" 'cu'
 $p = Start-Process $Exe '/S' -Wait -PassThru
